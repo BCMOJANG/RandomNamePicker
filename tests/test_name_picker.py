@@ -1,0 +1,256 @@
+"""回归测试。使用临时名单、离屏 Qt 和模拟的 Windows 接口。"""
+import ctypes
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PyQt5.QtCore import QEvent, QPoint, QRect, Qt, QTimer
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QAction, QApplication, QMenu
+
+# 在非 Windows 环境只替换导入时用到的系统接口，保留真实的 Qt 控件和信号。
+if sys.platform == "win32":
+    import name_picker as picker
+else:
+    with patch.dict(sys.modules, {"winreg": MagicMock()}), \
+            patch.object(ctypes, "windll", create=True):
+        import name_picker as picker
+
+
+class PickerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setQuitOnLastWindowClosed(False)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name, "names.txt")
+        self.write(["甲", "乙", "丙"])
+        for replacement in (
+            patch.object(picker, "app_dir", return_value=tmp.name),
+            patch.object(picker, "CONFIG_PATH", str(self.path.with_suffix(".json"))),
+            patch.object(picker, "keep_topmost"),
+            patch.object(picker, "winreg", MagicMock()),
+        ):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+        picker.init_ui_scale(1)
+
+    def write(self, names):
+        self.path.write_text("\n".join(names), encoding="utf-8")
+
+    def window(self):
+        window = picker.FloatingWindow()
+        self.addCleanup(self.dispose, window)
+        window.show()
+        return window
+
+    def dispose(self, window):
+        window.close()
+        window.deleteLater()
+        self.app.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    def test_one_slot_per_line_including_duplicates(self):
+        names = ["甲", "甲", "乙", "丙"]
+        self.write(names)
+        w = self.window()
+        for _ in range(100):
+            self.assertCountEqual([w.get_next_name() for _ in names], names)
+
+    def test_cancel_before_final_frame_keeps_next_name(self):
+        w = self.window()
+        first = w.shuffled_names[0]
+        for action in ("close", "escape", "confirm"):
+            with self.subTest(action=action):
+                w.show_random_name()
+                dialog = w.name_dialog
+                w.update_animation()
+                if action == "escape":
+                    QTest.keyClick(dialog, Qt.Key_Escape)
+                else:
+                    button = dialog.close_btn if action == "close" else dialog.confirm_btn
+                    QTest.mouseClick(button, Qt.LeftButton)
+                self.assertFalse(w.animation_timer.isActive())
+                self.assertFalse(w.animation_running)
+                w.update_animation()  # 迟到的计时器信号
+                self.assertEqual(w.current_index, 0)
+        w.show_random_name()
+        for _ in range(10):
+            w.update_animation()
+        w.stop_animation()  # 重复结束不能多消耗一个名额
+        self.assertEqual(dialog.name_label.text(), first)
+        self.assertEqual(w.current_index, 1)
+
+    def test_no_mid_animation_shuffle(self):
+        w = self.window()
+        first = w.shuffled_names[0]
+        w.show_random_name()
+        self.write(["甲", "乙", "丙", "丁"])
+        w.sync_names()
+        w.show_random_name()
+        w.stop_animation()
+        self.assertEqual(w.name_dialog.name_label.text(), first)
+        w.on_names_timer()
+        self.assertCountEqual(w.shuffled_names[w.current_index:], set(w.names) - {first})
+
+    def test_temporary_removal_and_empty_file_preserve_progress(self):
+        w = self.window()
+        first = w.get_next_name()
+        rest = set(w.names) - {first}
+        self.write(list(rest))
+        w.on_names_timer()
+        self.write([])
+        w.on_names_timer()
+        self.assertEqual(w.get_next_name(), "名单为空")
+        self.write(["甲", "乙", "丙", "丁", first])
+        w.on_names_timer()
+        self.assertCountEqual([w.get_next_name() for _ in range(4)], [*rest, "丁", first])
+        self.assertCountEqual([w.get_next_name() for _ in w.names], w.names)
+
+    def test_cancelled_rollover_preserves_previous_draws_on_restore(self):
+        w = self.window()
+        original = w.names.copy()
+        first = w.get_next_name()
+        self.write([first])
+        w.show_random_name()  # 临时名单中没有未点过的人
+        w.name_dialog.close()
+        self.write(original)
+        w.sync_names()
+        self.assertCountEqual([w.get_next_name(), w.get_next_name()], set(original) - {first})
+
+    def test_retry_after_rollover_cancellation_uses_same_order(self):
+        w = self.window()
+        for _ in w.names:
+            w.get_next_name()
+        with patch.object(picker.random, "shuffle", wraps=picker.random.shuffle) as shuffle:
+            w.show_random_name()
+            w.name_dialog.close()
+            w.show_random_name()
+            w.stop_animation()
+            shuffle.assert_called_once()
+        self.assertEqual(w.current_index, 1)
+        self.assertCountEqual([w.name_dialog.name_label.text(), w.get_next_name(),
+                               w.get_next_name()], w.names)
+
+    def test_locked_file_at_start_retries_without_edit(self):
+        with patch("builtins.open", side_effect=PermissionError):
+            w = self.window()
+        self.assertIsNone(w.names_stamp)
+        w.on_names_timer()
+        self.assertEqual(w.names, ["甲", "乙", "丙"])
+
+    def test_creation_failure_can_recover(self):
+        self.path.unlink()
+        with patch.object(picker, "create_names_file", side_effect=PermissionError):
+            w = self.window()
+        self.assertEqual(w.get_next_name(), "名单读取失败")
+        w.on_names_timer()
+        self.assertTrue(self.path.is_file())
+        self.assertTrue(w.names)
+
+    def test_unstable_read_does_not_replace_current_list(self):
+        w = self.window()
+        old_stamp = w.names_stamp
+        self.write(["丁"])
+        with patch.object(picker, "file_stamp", side_effect=[(1, 3), (2, 6)]):
+            self.assertFalse(w.sync_names())
+        self.assertEqual(w.names_stamp, old_stamp)
+        self.assertEqual(w.names, ["甲", "乙", "丙"])
+        w.on_names_timer()
+        self.assertEqual(w.names, ["丁"])
+
+    def test_deleted_file_restores_last_list_on_edit(self):
+        w = self.window()
+        w.get_next_name()
+        self.path.unlink()
+        w.on_names_timer()
+        self.assertFalse(self.path.exists())
+        dlg = picker.SettingsDialog(w.names_path, w)
+        with patch.object(picker, "open_file_with_default_app") as open_file:
+            dlg.open_btn.click()
+            open_file.assert_called_once_with(w.names_path)
+        self.assertEqual(self.path.read_text(encoding="utf-8").splitlines(), w.names)
+        w.sync_names()
+        self.assertEqual(w.current_index, 1)
+
+    def test_edit_errors_are_reported(self):
+        w = self.window()
+        dlg = picker.SettingsDialog(w.names_path, w)
+        with patch.object(picker.QMessageBox, "warning") as warning, \
+                patch.object(picker, "open_file_with_default_app", side_effect=OSError):
+            dlg.open_btn.click()
+            warning.assert_called_once()
+            self.path.unlink()
+            with patch.object(picker, "create_names_file", side_effect=PermissionError):
+                dlg.open_btn.click()
+            self.assertEqual(warning.call_count, 2)
+
+    def test_enter_confirms_and_reshow_restarts_topmost(self):
+        w = self.window()
+        with patch.object(picker, "open_url") as browser:
+            for key in (Qt.Key_Return, Qt.Key_Escape, Qt.Key_Enter):
+                w.show_random_name()
+                w.stop_animation()
+                d = w.name_dialog
+                self.assertTrue(d.topmost_timer.isActive())
+                QTest.keyClick(d, key)
+                self.assertFalse(d.isVisible())
+                self.assertFalse(d.topmost_timer.isActive())
+            browser.assert_not_called()
+
+    def test_menu_objects_are_reused(self):
+        w = self.window()
+        for _ in range(5):
+            QTimer.singleShot(0, w.menu.close)
+            w.show_context_menu(QPoint())
+        self.assertEqual(w.findChildren(QMenu), [w.menu])
+        self.assertEqual(len(w.menu.actions()), 2)
+        self.assertFalse([a for a in w.findChildren(QAction) if a.parent() is w])
+
+    def test_scale_keeps_ball_inside_work_area(self):
+        w = self.window()
+        picker.init_ui_scale(3)
+        w.reapply_ui_scale()
+        self.assertTrue(self.app.primaryScreen().availableGeometry().contains(w.geometry()))
+        secondary = QRect(-1920, 30, 1920, 1050)
+        w.clamp_to_screen(secondary)
+        self.assertTrue(secondary.contains(w.geometry()))
+
+    def test_size_cache_invalidated_only_for_list_or_scale(self):
+        w = self.window()
+        w.show_random_name()
+        w.stop_animation()
+        with patch.object(w.name_dialog, "fit_to_pool", wraps=w.name_dialog.fit_to_pool) as fit:
+            for _ in range(5):
+                w.show_random_name()
+                w.stop_animation()
+            fit.assert_not_called()
+            self.write(["甲", "乙", "丙", "丁"])
+            w.show_random_name()
+            w.stop_animation()
+            fit.assert_called_once_with(w.names)
+            picker.init_ui_scale(1.25)
+            w.reapply_ui_scale()
+            self.assertEqual(fit.call_count, 2)
+
+    def test_startup_value_must_match_current_copy(self):
+        command = r'"D:\new folder\点名.exe"'
+        with patch.object(picker.platform, "system", return_value="Windows"), \
+                patch.object(picker, "get_startup_command", return_value=command):
+            query = picker.winreg.QueryValueEx
+            query.return_value = (r'"D:\old folder\点名.exe"', 1)
+            self.assertFalse(picker.is_auto_start_enabled())
+            query.return_value = (command.lower(), 1)
+            self.assertTrue(picker.is_auto_start_enabled())
+            query.return_value = (command + " --other", 1)
+            self.assertFalse(picker.is_auto_start_enabled())
+
+
+if __name__ == "__main__":
+    unittest.main()
