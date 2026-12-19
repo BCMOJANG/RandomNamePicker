@@ -12,6 +12,12 @@
 
 ---
 
+## 项目页
+
+[下载已发布版本](https://github.com/BCMOJANG/RandomNamePicker/releases) · [网页源码](docs/index.html)
+
+网页示例仅使用六个虚构姓名，不上传或读取本地名单。可直接打开 `docs/index.html`，也可在 GitHub Pages 上部署 `docs/`。
+
 ## 特性
 
 - **悬浮球**：无边框、置顶、半透明，可拖动；单击即抽人，右键出菜单
