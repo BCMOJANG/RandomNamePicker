@@ -1,5 +1,6 @@
 """回归测试。使用临时名单、离屏 Qt 和模拟的 Windows 接口。"""
 import ctypes
+import io
 import json
 import os
 from pathlib import Path
@@ -293,6 +294,29 @@ class PickerTests(unittest.TestCase):
             with patch.object(picker, "create_names_file", side_effect=PermissionError):
                 dlg.open_btn.click()
             self.assertEqual(warning.call_count, 2)
+
+    def test_unreadable_names_with_western_console(self):
+        self.path.write_bytes(b"\xff")
+        with io.TextIOWrapper(io.BytesIO(), encoding="cp1252") as console, \
+                patch.object(sys, "stdout", console):
+            w = self.window()
+            self.assertIn("读取失败", w.warning)
+            self.write(["甲", "乙"])
+            w.on_names_timer()
+            self.assertFalse(w.warning)
+
+    def test_default_links_use_project_site(self):
+        w = self.window()
+        settings = picker.SettingsDialog(w.names_path, w)
+        home = "https://bcmojang.github.io/RandomNamePicker/"
+        self.assertIn(f'href="{home}"', settings.about_label.text())
+        self.assertIn(f'href="{home}#downloads"', settings.about_label.text())
+        self.assertIn('href="https://github.com/BCMOJANG/RandomNamePicker/issues"',
+                      settings.about_label.text())
+        w.show_random_name()
+        with patch.object(picker, "open_url") as browser:
+            w.name_dialog.help_btn.click()
+            browser.assert_called_once_with(home)
 
     def test_enter_confirms_and_reshow_restarts_topmost(self):
         w = self.window()

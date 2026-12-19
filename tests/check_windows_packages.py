@@ -37,7 +37,7 @@ def check_package(source, arch):
             raise RuntimeError("程序未能在 EXE 目录创建默认名单")
         if (folder / "progress.json").exists():
             raise RuntimeError("启动自检意外消耗了点名名额")
-        print(f"{exe.name} ({arch}) 启动成功")
+        print(f"{arch} {'folder' if source.is_dir() else 'single'} startup OK")
 
 
 if __name__ == "__main__":

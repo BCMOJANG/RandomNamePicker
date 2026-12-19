@@ -17,6 +17,7 @@ import os
 import ntpath
 import sys
 import json
+import logging
 import random
 from collections import Counter
 from html import escape
@@ -115,8 +116,9 @@ def S(value):
 APP_NAME = "随机点名"
 APP_VERSION = "1.1"
 AUTHOR = "BCMOJANG"
-PROJECT_URL = "https://github.com/BCMOJANG/RandomNamePicker"
-ISSUES_URL = PROJECT_URL + "/issues"
+PROJECT_URL = "https://bcmojang.github.io/RandomNamePicker/"
+ISSUES_URL = "https://github.com/BCMOJANG/RandomNamePicker/issues"
+logger = logging.getLogger(__name__)
 
 
 def app_dir():
@@ -153,7 +155,7 @@ def save_config(updates):
             json.dump(data, f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
-        print("保存 config.json 失败: %s" % e)
+        logger.warning("保存 config.json 失败: %s", e)
         return False
 
 
@@ -267,7 +269,7 @@ def enable_auto_start():
         winreg.CloseKey(key)
         return True
     except Exception as e:
-        print(f"添加自启动失败: {e}")
+        logger.warning("添加自启动失败: %s", e)
         return False
 
 def disable_auto_start():
@@ -284,7 +286,7 @@ def disable_auto_start():
     except FileNotFoundError:
         return True  # 键不存在也算成功
     except Exception as e:
-        print(f"删除自启动失败: {e}")
+        logger.warning("删除自启动失败: %s", e)
         return False
 
 
@@ -326,7 +328,7 @@ def read_names_from_file(file_path, create_default=True):
         try:
             create_names_file(file_path, ["小明", "李华", "张四", "小五"])
         except OSError as e:
-            print(f"创建名单失败: {e}")
+            logger.warning("创建名单失败: %s", e)
             return None
 
     for encoding in ("utf-8-sig", "gbk"):
@@ -337,9 +339,9 @@ def read_names_from_file(file_path, create_default=True):
         except UnicodeDecodeError:
             continue
         except Exception as e:
-            print(f"读取文件出错: {e}")
+            logger.warning("读取文件出错: %s", e)
             return None
-    print("读取名单失败：文件既不是 UTF-8 也不是 GBK 编码")
+    logger.warning("读取名单失败：文件既不是 UTF-8 也不是 GBK 编码")
     return None
 
 
@@ -362,7 +364,7 @@ def open_url(url):
         open_file_with_default_app(url)
         return True
     except Exception as e:
-        print("打开链接失败: %s" % e)
+        logger.warning("打开链接失败: %s", e)
         return False
 
 
@@ -450,17 +452,18 @@ class SettingsDialog(QDialog):
         layout.addSpacing(S(6))
         self.about_label = QLabel()
         self.about_label.setText(
-            '<div style="line-height:150%%; text-align:center;">'
-            '%s v%s　作者 %s<br>'
-            '<a href="%s" style="color:#1a73e8;">%s</a><br>'
-            '<a href="%s" style="color:#1a73e8;">使用说明 / 反馈问题</a>'
-            '</div>' % (APP_NAME, APP_VERSION, AUTHOR, PROJECT_URL, PROJECT_URL, ISSUES_URL)
+            '<div style="line-height:150%; text-align:center;">'
+            f'{APP_NAME} v{APP_VERSION}　作者 {AUTHOR}<br>'
+            f'<a href="{PROJECT_URL}">项目主页</a>　'
+            f'<a href="{PROJECT_URL}#downloads">下载新版</a>　'
+            f'<a href="{ISSUES_URL}">反馈问题</a>'
+            '</div>'
         )
         self.about_label.setAlignment(Qt.AlignCenter)
         self.about_label.setWordWrap(True)
         self.about_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.about_label.setOpenExternalLinks(True)   # 点击链接交给系统浏览器
-        self.about_label.setToolTip("点击链接用浏览器打开项目主页")
+        self.about_label.setToolTip("使用默认浏览器打开链接")
         layout.addWidget(self.about_label)
 
         # 按钮区域
@@ -1191,21 +1194,13 @@ class FloatingWindow(QWidget):
 
 # ------------------------------ 程序入口 ------------------------------
 if __name__ == "__main__":
-    # 打包成无控制台的 exe 后 sys.stdout / sys.stderr 是 None，print 会报错
-    if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
-        try:
-            _null = open(os.devnull, "w", encoding="utf-8")
-            sys.stdout = sys.stdout or _null
-            sys.stderr = sys.stderr or _null
-        except OSError:
-            pass
+    if sys.stderr is None:
+        logger.addHandler(logging.NullHandler())
     # 高 DPI 属性必须在创建 QApplication 之前设置，否则 Qt 直接忽略
     configure_high_dpi()
     app = QApplication(sys.argv)
     # 缩放：优先用 config.json 里的手动倍率，否则按屏幕高度自动（1080p 及以下为 1.0）
     apply_ui_scale_setting(load_config().get("ui_scale"))
-    if UI_SCALE != 1.0:
-        print("UI scale: %.2f" % UI_SCALE)
 
     window = FloatingWindow()
     window.show()
