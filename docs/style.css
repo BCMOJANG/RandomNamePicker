@@ -41,7 +41,19 @@ button { font:inherit; font-weight:bold; cursor:pointer; width:100%; background:
 button svg { color:var(--blue); background:white; border-radius:6px }
 button:hover { background:var(--blue) }
 button:active { transform:translateY(2px) }
-#guide, .faq, footer { border-top:1px solid var(--edge); padding:44px 0 56px }
+#downloads, #guide, .faq, footer { border-top:1px solid var(--edge); padding:44px 0 56px }
+#downloads h2 { margin-bottom:12px }
+#downloads small { color:var(--blue); font:600 17px monospace; vertical-align:middle }
+.packages { margin:24px 0 12px; border-radius:16px; border:1px solid var(--edge); background:white; padding:0 24px }
+.package { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; gap:20px; padding:18px 0 }
+.package + .package { border-top:1px solid var(--edge) }
+.package h3 { margin:0 }
+.package span { font:600 15px monospace; margin-left:6px }
+.package h3 span { color:#576775 }
+.package a { padding:10px; color:var(--blue); background:#edf3ff; text-align:center; font-weight:bold; border-radius:10px }
+.package a:hover { color:white; background:var(--blue); text-decoration:none }
+.mirrors { display:flex; gap:24px; flex-wrap:wrap; margin-top:12px; color:var(--blue) }
+.mirrors, .package-note { font-size:14px }
 h2 { margin:0 0 28px; font-size:30px; line-height:1.4 }
 .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:6% }
 h3 { margin:6px 0; font-size:20px }
@@ -60,6 +72,13 @@ footer { color:#465768; font-size:14px; padding:25px 0 }
   .demo { width:92% }
   .paper { padding:25px 20px }
   .star { width:62px; height:62px; right:-20px; top:-32px }
+  #downloads h2 { font-size:clamp(23px, 7vw, 30px) }
+  .packages { padding:0 14px }
+  .package { grid-template-columns:1fr 1fr; gap:12px }
+  .package h3 { grid-column:1 / -1; font-size:18px }
+  .package a { font-size:14px; padding:10px 2px }
+  .package span { font-size:13px; margin-left:2px }
+  .mirrors { gap:6px 16px }
   .steps { grid-template-columns:1fr; gap:25px }
   ul { font-size:14px }
   footer { font-size:12px }

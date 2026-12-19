@@ -12,11 +12,16 @@
 
 ---
 
-## 项目页
+## 下载 v1.1
 
-[下载已发布版本](https://github.com/BCMOJANG/RandomNamePicker/releases) · [网页源码](docs/index.html)
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/SHA256SUMS.txt)
 
-网页示例仅使用六个虚构姓名，不上传或读取本地名单。可直接打开 `docs/index.html`，也可在 GitHub Pages 上部署 `docs/`。
+| Windows 系统类型 | 单文件版，直接运行 | 文件夹版，完整解压后运行 |
+|---|---|---|
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip) |
+
+在「设置 → 系统 → 关于」查看系统类型。单文件版无法启动时，可以试试同一行的文件夹版。两个版本都无需安装 Python。升级时先退出旧版，将新程序放在原有 `names.txt` 旁即可继续使用原名单。
 
 ## 特性
 
@@ -32,7 +37,7 @@
 - **开机自启动**：写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，**不需要管理员权限**
 - **深色 / 浅色主题自适应**（跟随 Windows 应用主题，仅对话框）
 
-## 运行环境
+## 源码运行环境
 
 | 项目 | 要求 |
 |---|---|
@@ -44,7 +49,7 @@
 pip install PyQt5
 ```
 
-## 快速开始
+## 从源码启动
 
 ```bash
 git clone https://github.com/BCMOJANG/RandomNamePicker.git
@@ -67,7 +72,7 @@ python name_picker.py
 | 拖动悬浮球 | 移动位置 |
 | 右键悬浮球 | 打开菜单：设置 / 退出 |
 | 拖动结果窗 | 移动结果窗位置 |
-| 结果窗标题栏「?」 | 打开项目主页（GitHub） |
+| 结果窗标题栏「?」 | 打开 GitHub Pages 项目主页 |
 | 「✕」、「确定」、Enter 或 Esc | 关闭结果窗。动画结束前关闭会取消本次点名 |
 
 ## 配置文件
@@ -92,7 +97,7 @@ python name_picker.py
 
 - **界面缩放** —— 自动 / 75% / 100% / 125% / 150% / 200% / 250% / 300%，选中即刻生效并写入 `config.json`
 - **开机自启动**会检查注册的启动命令是否指向当前程序。移动程序后，重新勾选即可更新路径。
-- **关于** —— 项目主页与使用说明
+- **关于** —— 项目主页、下载新版和反馈问题
 
 ## 实现要点（想改代码的人可以看这里）
 
@@ -143,6 +148,12 @@ Remove-Item Env:NP_BUILD_ONEDIR
 - 提示「此应用无法在你的电脑上运行」时，在「设置 → 系统 → 关于」检查系统类型。v1.0 的 `default.exe` 只适用于支持 x64 的系统。
 - 单文件版双击后没有出现悬浮球时，试用同架构的文件夹版。请先完整解压再运行。
 - 出现 DLL 或 Qt 平台插件报错时，请确认文件夹中的依赖完整。反馈时请附上系统版本、系统类型、使用的包和报错原文，删去截图中的姓名等个人信息。
+
+## 项目页维护
+
+`docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 `gh-pages` 分支根目录发布。更新网站时同步 `docs/` 的静态文件，保留已有的 `downloads/` 目录。
+
+Windows builds 工作流会分别检查 x64 与 x86 产物。发布时将单文件构建中的 EXE 及文件夹版 ZIP 放入 `downloads/v版本号/`，把相同文件和 `SHA256SUMS.txt` 附到对应的 GitHub Release。不要上传本机的名单、进度或配置。
 
 ## 已知限制
 
