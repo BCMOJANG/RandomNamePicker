@@ -29,7 +29,7 @@ def check_package(source, arch):
         env = os.environ.copy()
         for key in ("PYTHONHOME", "PYTHONPATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
             env.pop(key, None)
-        root = env["SystemRoot"]
+        root = os.environ["SystemRoot"]
         env.update(PATH=os.pathsep.join([os.path.join(root, "System32"), root]),
                    QT_QPA_PLATFORM="windows")
         subprocess.run([str(exe), "--smoke-test"], cwd=tmp, env=env, timeout=60, check=True)

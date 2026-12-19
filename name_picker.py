@@ -396,11 +396,7 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(S(20), S(20), S(20), S(20))
 
-        info_label = QLabel(
-            "名单文件：names.txt\n"
-            "每行一个姓名，支持中文、英文等字符。\n"
-            "点击下方按钮即可编辑；改完保存会自动生效，无需重启。"
-        )
+        info_label = QLabel("名单文件：names.txt\n每行填写一个姓名，保存后自动生效。")
         info_label.setWordWrap(True)
         info_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(info_label)
@@ -451,14 +447,6 @@ class SettingsDialog(QDialog):
         # 关于
         layout.addSpacing(S(6))
         self.about_label = QLabel()
-        self.about_label.setText(
-            '<div style="line-height:150%; text-align:center;">'
-            f'{APP_NAME} v{APP_VERSION}　作者 {AUTHOR}<br>'
-            f'<a href="{PROJECT_URL}">项目主页</a>　'
-            f'<a href="{PROJECT_URL}#downloads">下载新版</a>　'
-            f'<a href="{ISSUES_URL}">反馈问题</a>'
-            '</div>'
-        )
         self.about_label.setAlignment(Qt.AlignCenter)
         self.about_label.setWordWrap(True)
         self.about_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
@@ -481,6 +469,15 @@ class SettingsDialog(QDialog):
 
     def apply_theme(self):
         is_light = get_windows_theme()
+        link_color = "#175ab6" if is_light else "#8ac2ff"
+        self.about_label.setText(
+            f'<style>a {{ color: {link_color} }}</style>'
+            f'{APP_NAME} v{APP_VERSION}　作者 {AUTHOR}<br>'
+            f'<a href="{PROJECT_URL}">项目主页</a>&nbsp;&nbsp;&nbsp;'
+            f'<a href="{PROJECT_URL}#downloads">下载新版</a>&nbsp;&nbsp;&nbsp;'
+            f'<a href="{ISSUES_URL}">反馈问题</a>'
+        )
+        self.warning_label.setStyleSheet("color: #8a4100" if is_light else "color: #ffbf78")
         if is_light:
             self.setStyleSheet("""
                 QDialog { background-color: #f0f0f0; }
