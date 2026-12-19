@@ -14,19 +14,23 @@
 """
 
 import os
+import ntpath
 import sys
 import json
+import logging
 import random
+from collections import Counter
+from html import escape
 import subprocess
 import platform
 import winreg
 import ctypes
 import ctypes.wintypes
-from PyQt5.QtCore import Qt, QPoint, pyqtSignal, QTimer
+from PyQt5.QtCore import Qt, QPoint, pyqtSignal, QTimer, QSaveFile, QIODevice
 from PyQt5.QtGui import QFont, QMouseEvent, QFontMetrics
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QDialog, QVBoxLayout,
-    QDesktopWidget, QPushButton, QHBoxLayout, QMenu, QAction,
+    QPushButton, QHBoxLayout, QMenu,
     QCheckBox, QMessageBox, QGraphicsBlurEffect, QComboBox
 )
 
@@ -110,10 +114,11 @@ def S(value):
 
 # ------------------------------ 项目信息 ------------------------------
 APP_NAME = "随机点名"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 AUTHOR = "BCMOJANG"
-PROJECT_URL = "https://github.com/BCMOJANG/RandomNamePicker"
-ISSUES_URL = PROJECT_URL + "/issues"
+PROJECT_URL = "https://bcmojang.github.io/RandomNamePicker/"
+ISSUES_URL = "https://github.com/BCMOJANG/RandomNamePicker/issues"
+logger = logging.getLogger(__name__)
 
 
 def app_dir():
@@ -150,8 +155,48 @@ def save_config(updates):
             json.dump(data, f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
-        print("保存 config.json 失败: %s" % e)
+        logger.warning("保存 config.json 失败: %s", e)
         return False
+
+
+def load_progress(path):
+    """只恢复已点记录，未点名额由当前名单重新计算。"""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            drawn = json.load(f)
+        if not isinstance(drawn, list) or not all(
+                isinstance(n, str) and n.strip() for n in drawn):
+            raise ValueError("点名记录格式错误")
+        return drawn, ""
+    except FileNotFoundError:
+        return [], ""
+    except (OSError, ValueError, RecursionError):
+        return [], "无法读取点名进度，已从新一轮开始。"
+
+
+def save_progress(path, drawn):
+    """写入成功后原子替换，避免写到一半破坏上次记录。"""
+    data = json.dumps(drawn).encode("utf-8")
+    output = QSaveFile(path)
+    if not output.open(QIODevice.WriteOnly):
+        return False
+    if output.write(data) != len(data):
+        output.cancelWriting()
+        return False
+    return output.commit()
+
+
+def roster_warning(counts):
+    if not counts:
+        return "名单为空，请打开名单文件，每行填写一个姓名。"
+    duplicates = [(n, count) for n, count in counts.items() if count > 1]
+    if not duplicates:
+        return ""
+    examples = "、".join(f"{n[:16]}{'…' if len(n) > 16 else ''}（{c} 次）"
+                        for n, c in duplicates[:3])
+    if len(duplicates) > 3:
+        examples += f"等 {len(duplicates)} 个姓名"
+    return f"发现重名：{examples}。每行均占一个名额，请核对。"
 
 
 def compute_auto_scale(screen_height=None):
@@ -196,16 +241,16 @@ def get_startup_command():
     return command
 
 def is_auto_start_enabled():
-    """检查是否已添加开机自启动（Windows）"""
+    """只有注册表命令指向当前副本时，才显示已启用。"""
     if platform.system() != 'Windows':
         return False
     try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                             r"Software\Microsoft\Windows\CurrentVersion\Run",
-                             0, winreg.KEY_READ)
-        value, _ = winreg.QueryValueEx(key, "RandomNameCaller")
-        winreg.CloseKey(key)
-        return True
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_READ) as key:
+            value, _ = winreg.QueryValueEx(key, "RandomNameCaller")
+        return (isinstance(value, str) and
+                ntpath.normcase(value.strip()) == ntpath.normcase(get_startup_command()))
     except FileNotFoundError:
         return False
     except Exception:
@@ -224,7 +269,7 @@ def enable_auto_start():
         winreg.CloseKey(key)
         return True
     except Exception as e:
-        print(f"添加自启动失败: {e}")
+        logger.warning("添加自启动失败: %s", e)
         return False
 
 def disable_auto_start():
@@ -241,7 +286,7 @@ def disable_auto_start():
     except FileNotFoundError:
         return True  # 键不存在也算成功
     except Exception as e:
-        print(f"删除自启动失败: {e}")
+        logger.warning("删除自启动失败: %s", e)
         return False
 
 
@@ -261,6 +306,15 @@ def file_stamp(path):
         return None
 
 
+def create_names_file(file_path, names):
+    """仅在文件缺失时创建，避免覆盖编辑器刚保存的版本。"""
+    try:
+        with open(file_path, "x", encoding="utf-8") as f:
+            f.write("\n".join(names))
+    except FileExistsError:
+        pass
+
+
 def read_names_from_file(file_path, create_default=True):
     """读取名单文件。
 
@@ -271,10 +325,11 @@ def read_names_from_file(file_path, create_default=True):
     if not os.path.exists(file_path):
         if not create_default:
             return None
-        default_names = ["小明", "李华", "张四", "小五"]
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(default_names))
-        return default_names
+        try:
+            create_names_file(file_path, ["小明", "李华", "张四", "小五"])
+        except OSError as e:
+            logger.warning("创建名单失败: %s", e)
+            return None
 
     for encoding in ("utf-8-sig", "gbk"):
         try:
@@ -284,9 +339,9 @@ def read_names_from_file(file_path, create_default=True):
         except UnicodeDecodeError:
             continue
         except Exception as e:
-            print(f"读取文件出错: {e}")
+            logger.warning("读取文件出错: %s", e)
             return None
-    print("读取名单失败：文件既不是 UTF-8 也不是 GBK 编码")
+    logger.warning("读取名单失败：文件既不是 UTF-8 也不是 GBK 编码")
     return None
 
 
@@ -309,7 +364,7 @@ def open_url(url):
         open_file_with_default_app(url)
         return True
     except Exception as e:
-        print("打开链接失败: %s" % e)
+        logger.warning("打开链接失败: %s", e)
         return False
 
 
@@ -341,14 +396,19 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(S(20), S(20), S(20), S(20))
 
-        info_label = QLabel(
-            "名单文件：names.txt\n"
-            "每行一个姓名，支持中文、英文等字符。\n"
-            "点击下方按钮即可编辑；改完保存会自动生效，无需重启。"
-        )
+        info_label = QLabel("名单文件：names.txt\n每行填写一个姓名，保存后自动生效。")
         info_label.setWordWrap(True)
         info_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(info_label)
+
+        self.warning_label = QLabel()
+        self.warning_label.setTextFormat(Qt.PlainText)
+        self.warning_label.setWordWrap(True)
+        self.warning_label.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.warning_label)
+        if isinstance(self.parent(), FloatingWindow):
+            self.parent().warning_changed.connect(self.show_warning)
+            self.show_warning(self.parent().warning)
 
         # 界面缩放：0 = 自动（跟随屏幕分辨率），其余为手动倍率
         scale_row = QHBoxLayout()
@@ -380,24 +440,18 @@ class SettingsDialog(QDialog):
 
         # 自启动复选框
         self.auto_start_checkbox = QCheckBox("开机自启动")
+        self.auto_start_checkbox.setChecked(is_auto_start_enabled())
         self.auto_start_checkbox.stateChanged.connect(self.on_auto_start_changed)
         layout.addWidget(self.auto_start_checkbox, alignment=Qt.AlignCenter)
 
         # 关于
         layout.addSpacing(S(6))
         self.about_label = QLabel()
-        self.about_label.setText(
-            '<div style="line-height:150%%; text-align:center;">'
-            '%s v%s　作者 %s<br>'
-            '<a href="%s" style="color:#1a73e8;">%s</a><br>'
-            '<a href="%s" style="color:#1a73e8;">使用说明 / 反馈问题</a>'
-            '</div>' % (APP_NAME, APP_VERSION, AUTHOR, PROJECT_URL, PROJECT_URL, ISSUES_URL)
-        )
         self.about_label.setAlignment(Qt.AlignCenter)
         self.about_label.setWordWrap(True)
         self.about_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.about_label.setOpenExternalLinks(True)   # 点击链接交给系统浏览器
-        self.about_label.setToolTip("点击链接用浏览器打开项目主页")
+        self.about_label.setToolTip("使用默认浏览器打开链接")
         layout.addWidget(self.about_label)
 
         # 按钮区域
@@ -413,11 +467,17 @@ class SettingsDialog(QDialog):
         close_btn.clicked.connect(self.close)
         layout.addWidget(close_btn, alignment=Qt.AlignCenter)
 
-        # 设置初始状态
-        self.auto_start_checkbox.setChecked(is_auto_start_enabled())
-
     def apply_theme(self):
         is_light = get_windows_theme()
+        link_color = "#175ab6" if is_light else "#8ac2ff"
+        self.about_label.setText(
+            f'<style>a {{ color: {link_color} }}</style>'
+            f'{APP_NAME} v{APP_VERSION}　作者 {AUTHOR}<br>'
+            f'<a href="{PROJECT_URL}">项目主页</a>&nbsp;&nbsp;&nbsp;'
+            f'<a href="{PROJECT_URL}#downloads">下载新版</a>&nbsp;&nbsp;&nbsp;'
+            f'<a href="{ISSUES_URL}">反馈问题</a>'
+        )
+        self.warning_label.setStyleSheet("color: #8a4100" if is_light else "color: #ffbf78")
         if is_light:
             self.setStyleSheet("""
                 QDialog { background-color: #f0f0f0; }
@@ -447,8 +507,17 @@ class SettingsDialog(QDialog):
                 QPushButton:hover { background-color: #505050; }
             """ % (S(12), S(6), S(12)))
 
+    def show_warning(self, message):
+        self.warning_label.setText(message)
+        self.warning_label.setVisible(bool(message))
+
     def open_names_file(self):
-        open_file_with_default_app(self.names_path)
+        try:
+            if not os.path.exists(self.names_path):
+                create_names_file(self.names_path, getattr(self.parent(), "names", []))
+            open_file_with_default_app(self.names_path)
+        except (OSError, NotImplementedError) as e:
+            QMessageBox.warning(self, "打开名单失败", f"请检查文件权限和默认编辑器。\n{e}")
 
     def update_scale_hint(self):
         """显示当前生效的缩放，以及自动计算的参考值。"""
@@ -460,7 +529,8 @@ class SettingsDialog(QDialog):
             value = float(self.scale_combo.currentData() or 0)
         except (TypeError, ValueError):
             value = 0.0
-        save_config({"ui_scale": value})
+        if not save_config({"ui_scale": value}):
+            QMessageBox.warning(self, "无法保存设置", "本次缩放仍然生效，请检查程序目录的写入权限。")
         apply_ui_scale_setting(value)
         parent = self.parent()
         if hasattr(parent, "reapply_ui_scale"):
@@ -495,6 +565,8 @@ class SettingsDialog(QDialog):
 # ------------------------------ 随机点名对话框 ------------------------------
 class NameDialog(QDialog):
     """显示随机点名的姓名对话框"""
+    hidden = pyqtSignal()
+
     def __init__(self, name, parent=None):
         super().__init__(parent)
         self.setWindowTitle("随机点名结果")
@@ -514,7 +586,7 @@ class NameDialog(QDialog):
         self.current_font_size = self.default_font_size
         
         # 获取屏幕尺寸
-        screen = QDesktopWidget().availableGeometry()
+        screen = QApplication.primaryScreen().availableGeometry()
         self.max_width = int(screen.width() * 0.8)
         self.max_height = int(screen.height() * 0.8)
         
@@ -525,7 +597,7 @@ class NameDialog(QDialog):
         # 强制定时器
         self.topmost_timer = QTimer(self)
         self.topmost_timer.timeout.connect(self._enforce_topmost)
-        self.topmost_timer.start(500)  # 每500毫秒刷新一次置顶
+        self.topmost_timer.setInterval(500)
 
     def init_ui(self, name):
         outer = QVBoxLayout(self)
@@ -543,6 +615,7 @@ class NameDialog(QDialog):
         self.bar_layout.addStretch()
 
         self.help_btn = QPushButton("?")
+        self.help_btn.setAutoDefault(False)
         self.help_btn.setObjectName("helpButton")
         self.help_btn.setFixedSize(S(26), S(26))
         self.help_btn.setCursor(Qt.PointingHandCursor)
@@ -552,6 +625,7 @@ class NameDialog(QDialog):
         self.bar_layout.addWidget(self.help_btn)
 
         self.close_btn = QPushButton("✕")
+        self.close_btn.setAutoDefault(False)
         self.close_btn.setObjectName("closeButton")
         self.close_btn.setFixedSize(S(26), S(26))
         self.close_btn.setCursor(Qt.PointingHandCursor)
@@ -567,11 +641,13 @@ class NameDialog(QDialog):
         self.content_layout.setSpacing(S(10))
 
         self.name_label = QLabel(name)
+        self.name_label.setTextFormat(Qt.PlainText)
         self.name_label.setAlignment(Qt.AlignCenter)
         self.name_label.setWordWrap(True)  # 允许换行
         self.content_layout.addWidget(self.name_label)
 
         self.confirm_btn = QPushButton("确定")
+        self.confirm_btn.setDefault(True)
         self.confirm_btn.setFixedSize(S(100), S(40))
         self.confirm_btn.clicked.connect(self.close)
         self.content_layout.addWidget(self.confirm_btn, alignment=Qt.AlignCenter)
@@ -763,6 +839,8 @@ class NameDialog(QDialog):
     def showEvent(self, event):
         """窗口显示时强制置顶"""
         super().showEvent(event)
+        self.confirm_btn.setFocus()
+        self.topmost_timer.start()
         self._enforce_topmost()
 
     def _enforce_topmost(self):
@@ -774,31 +852,35 @@ class NameDialog(QDialog):
         except:
             pass
 
-    def closeEvent(self, event):
-        """关闭时停止定时器"""
+    def hideEvent(self, event):
+        """关闭按钮、Esc 和 hide() 都会经过这里。"""
         self.topmost_timer.stop()
-        super().closeEvent(event)
+        self.hidden.emit()
+        super().hideEvent(event)
 
     def move_center(self):
-        screen = QDesktopWidget().availableGeometry()
-        x = (screen.width() - self.width()) // 2
-        y = (screen.height() - self.height()) // 2
-        self.move(x, y)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.move(screen.center() - self.rect().center())
 
 
 # ------------------------------ 悬浮窗主窗口 ------------------------------
 class FloatingWindow(QWidget):
     closed = pyqtSignal()
+    warning_changed = pyqtSignal(str)
 
     def __init__(self):
         super().__init__()
-        self.shuffled_names = []
-        self.current_index = 0
+        self.progress_path = os.path.join(app_dir(), "progress.json")
+        self.shuffled_names, self.progress_warning = load_progress(self.progress_path)
+        self.current_index = len(self.shuffled_names)
+        self.warning = ""
+        self.list_warning = ""
+        self.read_warning = ""
+        self._pending_round = None
         self.names = []
         self.names_path = os.path.join(app_dir(), "names.txt")
-        self.pool_dirty = False
+        self.pool_dirty = True
         self.names_stamp = None
-        self.load_names()
 
         self.drag_pos = QPoint()
         self.mouse_press_pos = QPoint()
@@ -809,7 +891,6 @@ class FloatingWindow(QWidget):
         self.animation_timer.timeout.connect(self.update_animation)
         self.animation_running = False
         self.animation_step = 0
-        self.final_name = ""
 
         # 名单文件监听：轻量轮询，只有内容真的变了才同步，滚动中不动手
         self.names_timer = QTimer(self)
@@ -829,6 +910,7 @@ class FloatingWindow(QWidget):
         self.blur_max = S(20)
         
         self.init_ui()
+        self.sync_names()
 
     def init_ui(self):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -841,6 +923,9 @@ class FloatingWindow(QWidget):
         self.move_to_corner()
 
         # 右键菜单
+        self.menu = QMenu(self)
+        self.menu.addAction("设置").triggered.connect(self.show_settings)
+        self.menu.addAction("退出").triggered.connect(self.close_program)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
 
@@ -874,7 +959,9 @@ class FloatingWindow(QWidget):
 
     def reapply_ui_scale(self):
         """缩放倍率改变后，立即重算悬浮球与结果窗的尺寸。"""
+        screen = QApplication.screenAt(self.frameGeometry().center()) or QApplication.primaryScreen()
         self.apply_ball_style()
+        self.clamp_to_screen(screen.availableGeometry())
         if self.name_dialog is not None:
             self.name_dialog.reapply_scale()
         self.pool_dirty = True
@@ -882,58 +969,78 @@ class FloatingWindow(QWidget):
         self._enforce_topmost()
 
     def move_to_corner(self):
-        screen = QDesktopWidget().availableGeometry()
-        taskbar_height = S(72)
-        x = screen.width() - self.width() - 5
-        y = screen.height() - taskbar_height
+        area = QApplication.primaryScreen().availableGeometry()
+        self.move(area.right() + 1 - self.width() - 5, area.bottom() + 1 - S(72))
+        self.clamp_to_screen(area)
+
+    def clamp_to_screen(self, area):
+        """使用当前屏幕的工作区坐标，副屏原点可能为负。"""
+        x = max(area.left(), min(self.x(), area.right() + 1 - self.width()))
+        y = max(area.top(), min(self.y(), area.bottom() + 1 - self.height()))
         self.move(x, y)
 
-    def load_names(self):
-        names = read_names_from_file(self.names_path)
-        self.names = names if names is not None else []
-        self.reset_shuffle()
-        self.pool_dirty = True
-        self.names_stamp = file_stamp(self.names_path)
+    def update_warning(self):
+        message = "\n".join(filter(None, (self.read_warning or self.list_warning,
+                                          self.progress_warning)))
+        if message == self.warning:
+            return
+        self.warning = message
+        self.label.setText("点名 !" if message else "点名")
+        tooltip = escape(message).replace("\n", "<br>")
+        self.setToolTip(f"<qt>{tooltip}</qt>" if message else "")
+        self.warning_changed.emit(message)
 
     def sync_names(self):
         """名单文件变了就同步：保留本轮已点过的人，不重置进度。
 
         返回 True 表示名单确实变了。没变时什么都不做（不会清空本轮进度）。
         """
+        if self.animation_running:
+            return False  # 设置窗口也可能在滚动中关闭，保持本次抽取的顺序不变
         stamp = file_stamp(self.names_path)
-        if stamp is None:
+        if stamp is None and self.names_stamp is not None:
             # 编辑器原子替换的瞬间、或文件被临时移走：保持现状，绝不清空名单
+            self.read_warning = "找不到名单文件，暂用上次名单。点击「打开名单文件」可恢复。"
+            self.update_warning()
             return False
-        if stamp == self.names_stamp:
+        if stamp is not None and stamp == self.names_stamp:
+            if self.read_warning:
+                self.read_warning = ""
+                self.update_warning()
             return False        # 绝大多数轮询走这条：只花一次 os.stat
-        new_names = read_names_from_file(self.names_path, create_default=False)
+        new_names = read_names_from_file(self.names_path, create_default=self.names_stamp is None)
         if new_names is None:
+            self.read_warning = "名单读取失败，请检查文件权限和编码。"
+            if self.names:
+                self.read_warning += "暂用上次名单。"
+            self.update_warning()
             return False        # 读失败（例如正被占用）：保留旧名单，下个周期再试
-        self.names_stamp = stamp
+        after = file_stamp(self.names_path)
+        if after is None or (stamp is not None and stamp != after):
+            return False        # 读取期间文件又变了，下一次再试
+        self.names_stamp = after
+        self.read_warning = ""
+        counts = Counter(new_names)
+        self.list_warning = roster_warning(counts)
+        self.update_warning()
         if new_names == self.names:
             return False
 
-        new_set = set(new_names)
-        drawn = [n for n in self.shuffled_names[:self.current_index] if n in new_set]
-        remaining = list(new_names)
-        for n in drawn:                      # 一轮内不重复：扣掉本轮已点过的份额
-            if n in remaining:
-                remaining.remove(n)
+        # 前缀是本轮完整记录。临时删行或清空文件时也要保留，恢复后按名额扣除。
+        drawn = self.shuffled_names[:self.current_index]
+        remaining = list((counts - Counter(drawn)).elements())
         random.shuffle(remaining)
 
         self.names = new_names
         self.shuffled_names = drawn + remaining
-        self.current_index = len(drawn)
+        self._pending_round = None
+        self.pool_dirty = True
         self.apply_pool_size()
         return True
 
     def apply_pool_size(self):
-        """把整份名单对应的框尺寸预置给结果窗。
-
-        滚动动画进行中不打扰（避免卡顿），只记下待更新，等下一次点名开头再应用。
-        """
-        if self.name_dialog is None or self.animation_running:
-            self.pool_dirty = True
+        """仅首次显示、名单或缩放倍率改变时测量整份名单。"""
+        if self.name_dialog is None or not self.pool_dirty:
             return
         self.name_dialog.fit_to_pool(self.names)
         self.pool_dirty = False
@@ -943,18 +1050,36 @@ class FloatingWindow(QWidget):
         if not self.animation_running:
             self.sync_names()
 
+    def _prepare_next_round(self):
+        """只预排下一轮。取消时保留此顺序，也保留上一轮的已点记录。"""
+        if self._pending_round is None:
+            order = self.names.copy()
+            random.shuffle(order)
+            last = self.shuffled_names[self.current_index - 1] if self.current_index else None
+            if order and order[0] == last:
+                # 从其他姓名的名额中等概率选一个交换，避免偏向固定位置。
+                choices = [i for i, name in enumerate(order) if name != order[0]]
+                if choices:
+                    i = random.choice(choices)
+                    order[0], order[i] = order[i], order[0]
+            self._pending_round = order
+
     def reset_shuffle(self):
-        self.shuffled_names = self.names.copy()
-        random.shuffle(self.shuffled_names)
+        self._prepare_next_round()
+        self.shuffled_names = self._pending_round
+        self._pending_round = None
         self.current_index = 0
 
     def get_next_name(self):
-        if not self.shuffled_names:
-            return "名单为空"
+        if not self.names:
+            return "名单为空" if self.names_stamp is not None else "名单读取失败"
         if self.current_index >= len(self.shuffled_names):
             self.reset_shuffle()
         name = self.shuffled_names[self.current_index]
         self.current_index += 1
+        saved = save_progress(self.progress_path, self.shuffled_names[:self.current_index])
+        self.progress_warning = "" if saved else "进度保存失败，重启后可能重复点名。请检查目录写入权限。"
+        self.update_warning()
         return name
 
     def show_random_name(self):
@@ -964,15 +1089,15 @@ class FloatingWindow(QWidget):
         self.sync_names()   # 名单文件一改，下一次点名立刻用新名单（不清空本轮进度）
         if self.name_dialog is None:
             self.name_dialog = NameDialog("...", self)
+            self.name_dialog.hidden.connect(self.cancel_animation)
             self.pool_dirty = True
         self.apply_pool_size()   # 框尺寸只在滚动开始前更新一次，滚动中绝不动窗口
-        self.final_name = self.get_next_name()
+        if self.names and self.current_index >= len(self.shuffled_names):
+            self._prepare_next_round()
+        self.name_dialog.update_content("...")
         self.animation_step = 0
         self.animation_running = True
-        
-        if self.name_dialog is None:
-            self.name_dialog = NameDialog("...", self)
-        
+
         # 设置模糊效果（半径跟随设备像素比，高 DPI 屏上滚动同样模糊）
         self.blur_max = S(20) * self.devicePixelRatioF()
         self.blur_effect.setBlurRadius(self.blur_max)  # 初始模糊半径（加重）
@@ -981,12 +1106,16 @@ class FloatingWindow(QWidget):
         self.name_dialog.show()
         self.animation_timer.start(30)  # 初始速度 30ms
 
-    def start_animation(self):
-        """开始动画"""
-        pass
+    def cancel_animation(self):
+        """中途关闭不消耗名额，保留队首供下次抽取。"""
+        self.animation_timer.stop()
+        self.animation_running = False
+        self.blur_effect.setBlurRadius(0)
 
     def update_animation(self):
         """更新动画"""
+        if not self.animation_running:
+            return
         self.animation_step += 1
         
         # 随机显示名字
@@ -1010,30 +1139,24 @@ class FloatingWindow(QWidget):
             self.stop_animation()
 
     def stop_animation(self):
-        """停止动画"""
-        self.animation_timer.stop()
-        self.animation_running = False
-        
-        # 清除模糊效果
-        self.blur_effect.setBlurRadius(0)
-        
-        self.name_dialog.update_content(self.final_name)
+        """仅在结果窗仍可见时提交一次点名。"""
+        if not self.animation_running:
+            return
+        self.cancel_animation()
+        if not self.name_dialog.isVisible():
+            return
+        self.name_dialog.update_content(self.get_next_name())
         self.name_dialog.move_center()
 
     def show_context_menu(self, pos):
         """显示右键菜单（设置 / 退出）"""
-        menu = QMenu(self)
-        settings_action = QAction("设置", self)
-        settings_action.triggered.connect(self.show_settings)
-        exit_action = QAction("退出", self)
-        exit_action.triggered.connect(self.close_program)
-        menu.addAction(settings_action)
-        menu.addAction(exit_action)
-        menu.exec_(self.mapToGlobal(pos))
+        self.menu.exec_(self.mapToGlobal(pos))
 
     def show_settings(self):
+        self.sync_names()
         dlg = SettingsDialog(self.names_path, self)
         dlg.exec_()
+        dlg.deleteLater()
         self.sync_names()   # 名单没变就什么都不做，不会清空本轮进度
 
     def close_program(self):
@@ -1068,22 +1191,17 @@ class FloatingWindow(QWidget):
 
 # ------------------------------ 程序入口 ------------------------------
 if __name__ == "__main__":
-    # 打包成无控制台的 exe 后 sys.stdout / sys.stderr 是 None，print 会报错
-    if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
-        try:
-            _null = open(os.devnull, "w", encoding="utf-8")
-            sys.stdout = sys.stdout or _null
-            sys.stderr = sys.stderr or _null
-        except OSError:
-            pass
+    if sys.stderr is None:
+        logger.addHandler(logging.NullHandler())
     # 高 DPI 属性必须在创建 QApplication 之前设置，否则 Qt 直接忽略
     configure_high_dpi()
     app = QApplication(sys.argv)
     # 缩放：优先用 config.json 里的手动倍率，否则按屏幕高度自动（1080p 及以下为 1.0）
     apply_ui_scale_setting(load_config().get("ui_scale"))
-    if UI_SCALE != 1.0:
-        print("UI scale: %.2f" % UI_SCALE)
 
     window = FloatingWindow()
     window.show()
+    if "--smoke-test" in sys.argv:
+        # 让打包测试覆盖 Qt 平台插件、窗口显示和事件循环，不执行点名。
+        QTimer.singleShot(500, lambda: app.exit(0 if window.isVisible() else 1))
     sys.exit(app.exec_())

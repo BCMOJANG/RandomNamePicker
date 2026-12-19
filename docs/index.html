@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Windows 课堂随机点名悬浮球，支持离线名单、进度保存和跨轮防重复。在线体验点名，查看下载与使用方法。">
+  <title>随机点名 · RandomNamePicker</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="dice" viewBox="0 0 32 32">
+      <rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor"/>
+      <g fill="#fff"><circle cx="10" cy="10" r="2.3"/><circle cx="22" cy="10" r="2.3"/><circle cx="16" cy="16" r="2.3"/><circle cx="10" cy="22" r="2.3"/><circle cx="22" cy="22" r="2.3"/></g>
+    </symbol>
+  </svg>
+  <header>
+    <a class="brand" href="./"><svg aria-hidden="true"><use href="#dice"/></svg>随机点名</a>
+    <nav aria-label="主导航">
+      <a href="#guide">使用指南</a>
+      <a href="https://github.com/BCMOJANG/RandomNamePicker">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="lead">
+        <div class="tag"><i></i> WINDOWS 10 / 11</div>
+        <h1>随机点名<span>。</span></h1>
+        <p>讲课时，轻点桌面悬浮球就能抽取一位同学。<br>每轮每个名额只抽一次，名单保存在本机。</p>
+        <div class="actions">
+          <a class="primary" href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 64 位版
+          </a>
+          <a class="secondary" href="#downloads">其他版本 ↓</a>
+        </div>
+        <p class="release-note">v1.1 · 单文件 EXE · 无需安装 Python</p>
+      </div>
+      <section class="demo" aria-label="用示例名单体验随机点名">
+        <div class="paper">
+          <svg class="star" viewBox="0 0 86 86" aria-hidden="true">
+            <path d="M42 2 53 28 82 24 64 46 82 66 54 62 43 84 32 62 4 66 21 45 4 23 32 28Z" fill="#ffcc50" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M34 39v5m17-5v5m-15 5q6 8 13 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <div class="demo-head"><strong>示例名单</strong><span id="count">第 1 轮 · 0 / 6</span></div>
+          <div class="result" aria-live="polite" aria-atomic="true"><span id="name">轮到谁？</span></div>
+          <ul id="roster" aria-label="示例名单"><li>陈晨</li><li>林晓</li><li>周一</li><li>张扬</li><li>李可</li><li>苏雨</li></ul>
+          <button type="button" id="pick" disabled><svg aria-hidden="true"><use href="#dice"/></svg>试一次点名</button>
+          <noscript>在线演示需要启用 JavaScript。</noscript>
+        </div>
+      </section>
+    </section>
+    <section id="downloads" aria-labelledby="downloads-title">
+      <h2 id="downloads-title">下载 Windows 版 <small>v1.1</small></h2>
+      <p>在「设置 → 系统 → 关于」查看系统类型。通常选择单文件版，如果双击没有反应，试试同一行的文件夹版。</p>
+      <div class="packages">
+        <div class="package">
+          <h3>64 位 <span>x64</span></h3>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip" download aria-label="下载 64 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
+        </div>
+        <div class="package">
+          <h3>32 位 <span>x86</span></h3>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe" download aria-label="下载 32 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip" download aria-label="下载 32 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
+        </div>
+      </div>
+      <p class="package-note">文件夹版请完整解压，再运行与 <code>_internal</code> 文件夹同级的 EXE。</p>
+      <div class="mirrors">
+        <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/SHA256SUMS.txt">查看 SHA-256 校验值</a>
+        <a href="https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1">GitHub 备用下载 ↗</a>
+      </div>
+    </section>
+    <section id="guide">
+      <h2>第一次使用</h2>
+      <div class="steps">
+        <article><b>01</b><h3>启动悬浮球</h3><p>把程序放进有写入权限的文件夹，双击 EXE。桌面右下角会出现「点名」。</p></article>
+        <article><b>02</b><h3>换成班级名单</h3><p>右键悬浮球，选择「设置」→「打开名单文件」。每行填写一个姓名，保存后自动生效。</p></article>
+        <article><b>03</b><h3>开始点名</h3><p>单击悬浮球抽取姓名，拖动即可调整位置。点完整轮后，下一次点击自动开始新一轮。</p></article>
+      </div>
+    </section>
+    <section class="faq">
+      <h2>常见问题</h2>
+      <details><summary>退出后还能接着点名吗？</summary><p>v1.1 会把本轮已点记录保存在程序旁的 progress.json。重启时会自动跳过已点名额。只要有两个不同的姓名，跨轮就不会连点同一个名字。网页演示仅使用示例名单，刷新即重置。</p></details>
+      <details><summary>为什么悬浮球上有感叹号？</summary><p>v1.1 会提示名单为空、姓名重复、文件读写失败等情况。悬停或进入设置查看详情。每个非空行都有一个名额，可以在重名同学的姓名后加上学号。</p></details>
+      <details><summary>下载后打不开怎么办？</summary><p>请先核对下载的版本和系统位数。v1.0 只支持 x64，32 位系统请改用 v1.1 的 x86 版。请把程序放到有写入权限的文件夹。仍有问题请<a href="https://github.com/BCMOJANG/RandomNamePicker/issues">反馈系统版本和报错信息</a>，无需提供真实名单。</p></details>
+    </section>
+  </main>
+  <footer><span>RandomNamePicker · MIT</span><a href="https://github.com/BCMOJANG">BCMOJANG ↗</a></footer>
+</body>
+</html>

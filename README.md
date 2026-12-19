@@ -12,19 +12,32 @@
 
 ---
 
+## 下载 v1.1
+
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/SHA256SUMS.txt)
+
+| Windows 系统类型 | 单文件版，直接运行 | 文件夹版，完整解压后运行 |
+|---|---|---|
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip) |
+
+在「设置 → 系统 → 关于」查看系统类型。单文件版无法启动时，可以试试同一行的文件夹版。两个版本都无需安装 Python。升级时先退出旧版，将新程序放在原有 `names.txt` 旁即可继续使用原名单。
+
 ## 特性
 
 - **悬浮球**：无边框、置顶、半透明，可拖动；单击即抽人，右键出菜单
-- **一轮内不重复**：`random.shuffle` 洗牌后顺序取，取完整轮才重洗
-- **点名动画**：10 帧 / 约 670 ms 的模糊滚动，最后定格在大号名字上（**结果在动画开始前就已确定**，动画只是好看）
+- **跨轮防重复**。每个非空行每轮抽取一次。只要有两个不同的姓名，新一轮的第一人就会避开上一轮的最后一人，重启后也生效。
+- **自动续点**。每次点名结束后保存本轮已点记录。重启时会根据最新名单扣除已点名额，再随机排列剩余名额。
+- **名单检查**。发现重名、空名单、文件丢失或读取失败时，悬浮球显示「点名 !」。悬停或右键进入「设置」查看详情。改好并保存后提示自动消失。
+- **点名动画**在约 670 ms 内滚动 10 帧。**只有最终姓名显示后才计入本轮**。提前关窗会取消本次点名，同一次运行中名单不变时下次仍会抽到同一个人。
 - **稳定的结果框**：按整份名单里**最长的名字**预置一次框尺寸，滚动期间不再改窗口大小 —— 既不跳也不卡；短名字有"至少 4 个字"的最小宽度
-- **名单热更新**：改 `names.txt` 后 1.5 秒内自动生效，**且不会清空本轮进度**（已经点过的人不会被重新放回池子里）
+- **名单热更新**会在点名前及空闲时每 1.5 秒检查一次。暂时删掉某行或清空名单再恢复，已点过的名额仍会保留到本轮结束。
 - **高 DPI 支持**：正确启用 Qt 的 HiDPI 缩放（含 125% / 150% 这类非整数缩放），可按屏幕高度自动放大，也能在设置里手动指定 75% ~ 300%
 - **置顶看护**：定期把悬浮球重新压回最顶层，不会被后来出现的置顶窗口（手机助手、微信、输入法候选框等）盖住
 - **开机自启动**：写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，**不需要管理员权限**
 - **深色 / 浅色主题自适应**（跟随 Windows 应用主题，仅对话框）
 
-## 运行环境
+## 源码运行环境
 
 | 项目 | 要求 |
 |---|---|
@@ -36,7 +49,7 @@
 pip install PyQt5
 ```
 
-## 快速开始
+## 从源码启动
 
 ```bash
 git clone https://github.com/BCMOJANG/RandomNamePicker.git
@@ -59,66 +72,92 @@ python name_picker.py
 | 拖动悬浮球 | 移动位置 |
 | 右键悬浮球 | 打开菜单：设置 / 退出 |
 | 拖动结果窗 | 移动结果窗位置 |
-| 结果窗标题栏「?」 | 打开项目主页（GitHub） |
-| 结果窗标题栏「✕」/「确定」 | 关闭结果窗 |
+| 结果窗标题栏「?」 | 打开 GitHub Pages 项目主页 |
+| 「✕」、「确定」、Enter 或 Esc | 关闭结果窗。动画结束前关闭会取消本次点名 |
 
 ## 配置文件
 
 | 文件 | 说明 |
 |---|---|
 | `names.txt` | 名单，一行一个。**改动会自动生效，不用重启**，也不会打断当前这一轮 |
+| `progress.json` | 本轮已点过的姓名，按点名顺序保存在本机。下一轮第一次点名成功后替换上一轮记录 |
 | `config.json` | `ui_scale`：界面缩放倍率。`0` = 自动（按屏幕高度，1080p 及以下为 100%），也可以填 `0.75` ~ `3.0` 之间的手动倍率 |
 
-> 这两个文件都是本地运行状态，已在 `.gitignore` 里排除，不会被提交。
+> 这三个文件已加入 `.gitignore`。名单和进度包含姓名，分享程序时请勿一并发送。
+
+首次读取名单失败时程序会自动重试。如果运行中误删了 `names.txt`，在设置里点「打开名单文件」会用内存中的名单恢复文件。
+
+名单会忽略空行和姓名两端的空白。重名提示会列出最多三个重复姓名及次数。程序保留每个名额，同名同学可在姓名后加学号以便区分。
+
+要从头开始或完全更换班级，请退出程序后删除 `progress.json`，否则新名单中的同名名额会继续沿用本轮进度。进度损坏时程序会提示并开始新一轮。保存失败时仍可继续点名，下次点名会重新尝试保存本轮全部记录。
 
 ## 设置项
 
 右键悬浮球 → **设置**：
 
 - **界面缩放** —— 自动 / 75% / 100% / 125% / 150% / 200% / 250% / 300%，选中即刻生效并写入 `config.json`
-- **开机自启动** —— 勾选后写入当前用户的 `Run` 键（免管理员、随登录启动）
-- **关于** —— 项目主页与使用说明
+- **开机自启动**会检查注册的启动命令是否指向当前程序。移动程序后，重新勾选即可更新路径。
+- **关于** —— 项目主页、下载新版和反馈问题
 
 ## 实现要点（想改代码的人可以看这里）
 
-- **抽签**：`reset_shuffle()` 洗牌 + `get_next_name()` 顺序取；名单变动时用"已点过的保留、未点过的按新名单重建"的方式合并，所以进度不会丢
-- **动画是纯表现层**：`final_name` 在动画开始前就取好，滚动帧只是视觉噪声，**不参与抽签**，不可能改变结果
-- **结果框尺寸**：`fit_to_pool()` 按名单预置一次并固定；缩放字号时是**在目标字号下实测**最宽的名字，而不是按比例线性缩放（字体度量不是线性的，线性缩放会把名字裁掉）
+- **抽签**使用 `Counter` 从新名单逐项扣除本轮已点名额，保留同名的多个名额，只对剩余名单洗牌。
+- **动画**开始前固定抽取顺序。滚动期间暂停名单同步，最后一帧才用 `get_next_name()` 取出姓名并推进进度。
+- **结果框**只在首次显示、名单内容或界面缩放变化时调用 `fit_to_pool()` 测量整份名单。
 - **自绘标题栏**：结果窗用 `Qt.FramelessWindowHint` 做成无边框窗口，标题栏自己画（标题 + 问号 + 关闭按钮）。原生标题栏没法插入自定义按钮，这是让问号能贴在关闭按钮左边的唯一做法；拖动也相应改成 `mousePressEvent` / `mouseMoveEvent` 自己实现
 - **高 DPI**：`AA_EnableHighDpiScaling` **必须在创建 `QApplication` 之前**设置，创建之后再设 Qt 只会打印一条 warning 然后忽略
 - **置顶**：Windows 的"置顶"只在窗口创建时生效一次，之后需要定期 `SetWindowPos(hwnd, HWND_TOPMOST, ...)` 压回顶层；调用前必须给 ctypes 声明 `argtypes`，否则 64 位下句柄会被当成 32 位 int 传
 - **名单监听**：1.5 秒轮询一次 `os.stat` 指纹（约 0.012 ms），指纹没变就完全不读文件
 - **打包兼容**：`app_dir()` 在冻结环境（PyInstaller）下返回 **exe 所在目录** —— 打包后 `__file__` 指向临时解包目录 `_MEIxxxx`，直接用它的话名单和配置每次启动都是空的、退出就丢。名单路径、配置路径、开机自启动命令都基于 `app_dir()`
 
-## 打包成 exe
+## 回归测试
 
-仓库自带 PyInstaller 配置（`name_picker.spec`），只打包用到的 QtCore / QtGui / QtWidgets：
+安装 PyQt5 后，在项目根目录运行以下命令。测试使用临时名单和离屏窗口，模拟 Windows 置顶与注册表接口。
 
 ```bash
-pip install pyinstaller
-python -m PyInstaller name_picker.spec --noconfirm
-# 产物：dist/随机点名.exe（约 18.5 MB，单文件、无控制台窗口）
+python -m unittest discover -s tests -v
 ```
 
-体积控制手段：先排掉 Qml / Quick / WebEngine / Designer / Network / Sql 等全部用不到的 Qt 模块，
-再剔掉动态 GL（`libEGL` / `libGLESv2`）、软件渲染（`opengl32sw.dll`，单个就有 20 MB）、
-d3d 编译器（`d3dcompiler_47.dll`）；插件只留 `platforms/qwindows.dll` 和 Windows 原生样式，
-翻译文件与 qml 目录一并丢掉，编译时 `optimize=2` 去掉 docstring / assert。
-原始 PyQt5 目录 142 MB，打包后单文件 18.5 MB。
+## 打包成 exe
 
-两个调试开关（环境变量）：
+在 Windows 10 / 11 上使用 Python 3.11。打包程序与 Python 解释器的位数一致。为 32 位 Windows 打包时请使用 x86 解释器。64 位 Windows 通常使用 x64 解释器。
 
-| 变量 | 作用 |
+在 PowerShell 运行以下命令，分别构建单文件版和文件夹版。
+
+```powershell
+python -m pip install --only-binary=:all: PyQt5==5.15.11 PyInstaller==6.16.0
+python -m PyInstaller name_picker.spec --clean --noconfirm
+$env:NP_BUILD_ONEDIR = '1'
+python -m PyInstaller name_picker.spec --clean --noconfirm
+Remove-Item Env:NP_BUILD_ONEDIR
+```
+
+| 产物 | 使用方法 |
 |---|---|
-| `NP_BUILD_CONSOLE=1` | 构建带控制台的调试版（能看到 traceback），产物名带 `_debug` |
-| `NP_BUILD_ONEDIR=1` | 构建成文件夹模式：启动时不用解包，启动更快，但不是一个文件 |
+| `dist/随机点名.exe` | 可单独复制到其他电脑，运行时会解包到临时目录 |
+| `dist/随机点名_onedir/` | 完整复制或解压文件夹，保留 `_internal`，运行 `随机点名_onedir.exe` |
 
-注意：打包后 `names.txt` 和 `config.json` 生成在 **exe 所在目录**，所以别把 exe 放在没有写权限的目录
-（例如 `C:\Program Files`）。开机自启动注册的也是 exe 自身，不再依赖 Python 环境。
+两种构建都保留 PyInstaller 收集的 Qt 平台插件和图形运行库，不使用 UPX。可以通过 `$env:NP_BUILD_CONSOLE = '1'` 构建带控制台的调试版，产物名带 `_debug`。
+
+用 `python tests/check_windows_packages.py x64`（32 位换成 `x86`）检查两份成品的实际架构，并在带空格和中文的临时路径独立启动。测试会使用 Windows Qt 平台插件，不依赖 Python 安装目录。
+
+`names.txt`、`progress.json` 和 `config.json` 保存在 **EXE 所在目录**。请放到有写入权限的文件夹，避免放在 `C:\Program Files`。移动程序后，如需开机自启动，请在设置里重新勾选。
+
+## 无法启动时
+
+- 提示「此应用无法在你的电脑上运行」时，在「设置 → 系统 → 关于」检查系统类型。v1.0 的 `default.exe` 只适用于支持 x64 的系统。
+- 单文件版双击后没有出现悬浮球时，试用同架构的文件夹版。请先完整解压再运行。
+- 出现 DLL 或 Qt 平台插件报错时，请确认文件夹中的依赖完整。反馈时请附上系统版本、系统类型、使用的包和报错原文，删去截图中的姓名等个人信息。
+
+## 项目页维护
+
+`docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 `gh-pages` 分支根目录发布。更新网站时同步 `docs/` 的静态文件，保留已有的 `downloads/` 目录。
+
+Windows builds 工作流会分别检查 x64 与 x86 产物。发布时将单文件构建中的 EXE 及文件夹版 ZIP 放入 `downloads/v版本号/`，把相同文件和 `SHA256SUMS.txt` 附到对应的 GitHub Release。不要上传本机的名单、进度或配置。
 
 ## 已知限制
 
-- 一轮结束时，新一轮的第一个人**可能正好是上一轮最后一个**（N 人名单下概率 1/N）
+- 名单中只有一种姓名时，跨轮仍会显示相同的名字
 - `names.txt` 里的重复名字会被当成多个名额，一轮内可能被点到多次
 - 仅支持 Windows
 - 结果窗固定显示在主屏
