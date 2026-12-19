@@ -19,12 +19,13 @@ import sys
 import json
 import random
 from collections import Counter
+from html import escape
 import subprocess
 import platform
 import winreg
 import ctypes
 import ctypes.wintypes
-from PyQt5.QtCore import Qt, QPoint, pyqtSignal, QTimer
+from PyQt5.QtCore import Qt, QPoint, pyqtSignal, QTimer, QSaveFile, QIODevice
 from PyQt5.QtGui import QFont, QMouseEvent, QFontMetrics
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QDialog, QVBoxLayout,
@@ -154,6 +155,46 @@ def save_config(updates):
     except Exception as e:
         print("保存 config.json 失败: %s" % e)
         return False
+
+
+def load_progress(path):
+    """只恢复已点记录，未点名额由当前名单重新计算。"""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            drawn = json.load(f)
+        if not isinstance(drawn, list) or not all(
+                isinstance(n, str) and n.strip() for n in drawn):
+            raise ValueError("点名记录格式错误")
+        return drawn, ""
+    except FileNotFoundError:
+        return [], ""
+    except (OSError, ValueError, RecursionError):
+        return [], "无法读取点名进度，已从新一轮开始。"
+
+
+def save_progress(path, drawn):
+    """写入成功后原子替换，避免写到一半破坏上次记录。"""
+    data = json.dumps(drawn).encode("utf-8")
+    output = QSaveFile(path)
+    if not output.open(QIODevice.WriteOnly):
+        return False
+    if output.write(data) != len(data):
+        output.cancelWriting()
+        return False
+    return output.commit()
+
+
+def roster_warning(counts):
+    if not counts:
+        return "名单为空，请打开名单文件，每行填写一个姓名。"
+    duplicates = [(n, count) for n, count in counts.items() if count > 1]
+    if not duplicates:
+        return ""
+    examples = "、".join(f"{n[:16]}{'…' if len(n) > 16 else ''}（{c} 次）"
+                        for n, c in duplicates[:3])
+    if len(duplicates) > 3:
+        examples += f"等 {len(duplicates)} 个姓名"
+    return f"发现重名：{examples}。每行均占一个名额，请核对。"
 
 
 def compute_auto_scale(screen_height=None):
@@ -362,6 +403,15 @@ class SettingsDialog(QDialog):
         info_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(info_label)
 
+        self.warning_label = QLabel()
+        self.warning_label.setTextFormat(Qt.PlainText)
+        self.warning_label.setWordWrap(True)
+        self.warning_label.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.warning_label)
+        if isinstance(self.parent(), FloatingWindow):
+            self.parent().warning_changed.connect(self.show_warning)
+            self.show_warning(self.parent().warning)
+
         # 界面缩放：0 = 自动（跟随屏幕分辨率），其余为手动倍率
         scale_row = QHBoxLayout()
         scale_row.addStretch()
@@ -456,6 +506,10 @@ class SettingsDialog(QDialog):
                 }
                 QPushButton:hover { background-color: #505050; }
             """ % (S(12), S(6), S(12)))
+
+    def show_warning(self, message):
+        self.warning_label.setText(message)
+        self.warning_label.setVisible(bool(message))
 
     def open_names_file(self):
         try:
@@ -812,11 +866,16 @@ class NameDialog(QDialog):
 # ------------------------------ 悬浮窗主窗口 ------------------------------
 class FloatingWindow(QWidget):
     closed = pyqtSignal()
+    warning_changed = pyqtSignal(str)
 
     def __init__(self):
         super().__init__()
-        self.shuffled_names = []
-        self.current_index = 0
+        self.progress_path = os.path.join(app_dir(), "progress.json")
+        self.shuffled_names, self.progress_warning = load_progress(self.progress_path)
+        self.current_index = len(self.shuffled_names)
+        self.warning = ""
+        self.list_warning = ""
+        self.read_warning = ""
         self._pending_round = None
         self.names = []
         self.names_path = os.path.join(app_dir(), "names.txt")
@@ -832,7 +891,6 @@ class FloatingWindow(QWidget):
         self.animation_timer.timeout.connect(self.update_animation)
         self.animation_running = False
         self.animation_step = 0
-        self.sync_names()
 
         # 名单文件监听：轻量轮询，只有内容真的变了才同步，滚动中不动手
         self.names_timer = QTimer(self)
@@ -852,6 +910,7 @@ class FloatingWindow(QWidget):
         self.blur_max = S(20)
         
         self.init_ui()
+        self.sync_names()
 
     def init_ui(self):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -920,6 +979,17 @@ class FloatingWindow(QWidget):
         y = max(area.top(), min(self.y(), area.bottom() + 1 - self.height()))
         self.move(x, y)
 
+    def update_warning(self):
+        message = "\n".join(filter(None, (self.read_warning or self.list_warning,
+                                          self.progress_warning)))
+        if message == self.warning:
+            return
+        self.warning = message
+        self.label.setText("点名 !" if message else "点名")
+        tooltip = escape(message).replace("\n", "<br>")
+        self.setToolTip(f"<qt>{tooltip}</qt>" if message else "")
+        self.warning_changed.emit(message)
+
     def sync_names(self):
         """名单文件变了就同步：保留本轮已点过的人，不重置进度。
 
@@ -930,22 +1000,35 @@ class FloatingWindow(QWidget):
         stamp = file_stamp(self.names_path)
         if stamp is None and self.names_stamp is not None:
             # 编辑器原子替换的瞬间、或文件被临时移走：保持现状，绝不清空名单
+            self.read_warning = "找不到名单文件，暂用上次名单。点击「打开名单文件」可恢复。"
+            self.update_warning()
             return False
         if stamp is not None and stamp == self.names_stamp:
+            if self.read_warning:
+                self.read_warning = ""
+                self.update_warning()
             return False        # 绝大多数轮询走这条：只花一次 os.stat
         new_names = read_names_from_file(self.names_path, create_default=self.names_stamp is None)
         if new_names is None:
+            self.read_warning = "名单读取失败，请检查文件权限和编码。"
+            if self.names:
+                self.read_warning += "暂用上次名单。"
+            self.update_warning()
             return False        # 读失败（例如正被占用）：保留旧名单，下个周期再试
         after = file_stamp(self.names_path)
         if after is None or (stamp is not None and stamp != after):
             return False        # 读取期间文件又变了，下一次再试
         self.names_stamp = after
+        self.read_warning = ""
+        counts = Counter(new_names)
+        self.list_warning = roster_warning(counts)
+        self.update_warning()
         if new_names == self.names:
             return False
 
         # 前缀是本轮完整记录。临时删行或清空文件时也要保留，恢复后按名额扣除。
         drawn = self.shuffled_names[:self.current_index]
-        remaining = list((Counter(new_names) - Counter(drawn)).elements())
+        remaining = list((counts - Counter(drawn)).elements())
         random.shuffle(remaining)
 
         self.names = new_names
@@ -970,8 +1053,16 @@ class FloatingWindow(QWidget):
     def _prepare_next_round(self):
         """只预排下一轮。取消时保留此顺序，也保留上一轮的已点记录。"""
         if self._pending_round is None:
-            self._pending_round = self.names.copy()
-            random.shuffle(self._pending_round)
+            order = self.names.copy()
+            random.shuffle(order)
+            last = self.shuffled_names[self.current_index - 1] if self.current_index else None
+            if order and order[0] == last:
+                # 从其他姓名的名额中等概率选一个交换，避免偏向固定位置。
+                choices = [i for i, name in enumerate(order) if name != order[0]]
+                if choices:
+                    i = random.choice(choices)
+                    order[0], order[i] = order[i], order[0]
+            self._pending_round = order
 
     def reset_shuffle(self):
         self._prepare_next_round()
@@ -986,6 +1077,9 @@ class FloatingWindow(QWidget):
             self.reset_shuffle()
         name = self.shuffled_names[self.current_index]
         self.current_index += 1
+        saved = save_progress(self.progress_path, self.shuffled_names[:self.current_index])
+        self.progress_warning = "" if saved else "进度保存失败，重启后可能重复点名。请检查目录写入权限。"
+        self.update_warning()
         return name
 
     def show_random_name(self):
@@ -1059,8 +1153,10 @@ class FloatingWindow(QWidget):
         self.menu.exec_(self.mapToGlobal(pos))
 
     def show_settings(self):
+        self.sync_names()
         dlg = SettingsDialog(self.names_path, self)
         dlg.exec_()
+        dlg.deleteLater()
         self.sync_names()   # 名单没变就什么都不做，不会清空本轮进度
 
     def close_program(self):

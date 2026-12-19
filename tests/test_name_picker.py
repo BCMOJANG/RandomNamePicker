@@ -1,5 +1,6 @@
 """回归测试。使用临时名单、离屏 Qt 和模拟的 Windows 接口。"""
 import ctypes
+import json
 import os
 from pathlib import Path
 import sys
@@ -62,6 +63,108 @@ class PickerTests(unittest.TestCase):
         w = self.window()
         for _ in range(100):
             self.assertCountEqual([w.get_next_name() for _ in names], names)
+
+    def test_restart_keeps_only_confirmed_results(self):
+        w = self.window()
+        w.show_random_name()
+        w.stop_animation()
+        first = w.name_dialog.name_label.text()
+        w.show_random_name()
+        w.name_dialog.close()
+        w.close()
+        saved = json.loads(Path(w.progress_path).read_text(encoding="utf-8"))
+        self.assertEqual(saved, [first])
+        restored = self.window()
+        self.assertEqual(restored.current_index, 1)
+        self.assertCountEqual([restored.get_next_name() for _ in range(2)],
+                              set(w.names) - {first})
+
+    def test_restart_after_edits_and_empty_roster(self):
+        w = self.window()
+        first = w.get_next_name()
+        w.close()
+        self.write([])
+        empty = self.window()
+        self.assertEqual(empty.get_next_name(), "名单为空")
+        empty.close()
+        self.write([first, first, "丁"])
+        restored = self.window()
+        self.assertCountEqual([restored.get_next_name() for _ in range(2)], [first, "丁"])
+
+    def test_boundary_after_restart_and_cancel(self):
+        w = self.window()
+        last = [w.get_next_name() for _ in w.names][-1]
+        w.close()
+        self.write([last, last] + sorted(set(w.names) - {last}))
+        # 新增的同名名额仍属于上一轮。
+        restored = self.window()
+        self.assertEqual(restored.get_next_name(), last)
+        restored.close()
+        w = self.window()
+        with patch.object(picker.random, "shuffle"):  # 强制上一轮末位排在开头
+            w.show_random_name()
+            w.name_dialog.close()
+            self.assertEqual(self.window().current_index, 4)
+            new_round = [w.get_next_name() for _ in w.names]
+        self.assertNotEqual(new_round[0], last)
+        self.assertCountEqual(new_round, w.names)
+
+    def test_only_one_distinct_name_can_repeat(self):
+        for names in (["甲"], ["甲", "甲"]):
+            self.write(names)
+            w = self.window()
+            self.assertEqual([w.get_next_name() for _ in range(5)], ["甲"] * 5)
+            w.close()
+
+    def test_damaged_progress_recovers(self):
+        for invalid in ("{", "{}", '["甲", 3]', '["  "]'):
+            with self.subTest(data=invalid):
+                self.path.with_name("progress.json").write_text(invalid, encoding="utf-8")
+                w = self.window()
+                self.assertIn("无法读取点名进度", w.warning)
+                self.assertEqual(w.current_index, 0)
+                self.assertIn(w.get_next_name(), w.names)
+                self.assertFalse(w.warning)
+                w.close()
+
+    def test_save_failure_warns_and_retries(self):
+        w = self.window()
+        first = w.get_next_name()
+        path = w.progress_path
+        w.progress_path = str(self.path.parent / "missing" / "progress.json")
+        second = w.get_next_name()
+        self.assertIn("进度保存失败", w.warning)
+        self.assertEqual(picker.load_progress(path)[0], [first])
+        w.progress_path = path
+        third = w.get_next_name()
+        self.assertFalse(w.warning)
+        self.assertEqual(picker.load_progress(path)[0], [first, second, third])
+
+    def test_live_roster_warning_clears_after_edit(self):
+        self.write(["  甲 ", "甲", "", "乙"])
+        w = self.window()
+        dlg = picker.SettingsDialog(w.names_path, w)
+        self.assertIn("甲（2 次）", dlg.warning_label.text())
+        self.assertIn("!", w.label.text())
+        self.assertEqual(w.names, ["甲", "甲", "乙"])
+        self.write(["  ", "\t"])
+        w.on_names_timer()
+        self.assertIn("名单为空", dlg.warning_label.text())
+        self.write(["甲", "乙"])
+        w.on_names_timer()
+        self.assertTrue(dlg.warning_label.isHidden())
+        self.assertEqual(w.label.text(), "点名")
+        self.assertFalse(w.toolTip())
+        self.path.write_bytes(b"\xff")
+        w.on_names_timer()
+        self.assertIn("读取失败", dlg.warning_label.text())
+        self.assertEqual(w.names, ["甲", "乙"])
+        self.path.unlink()
+        w.on_names_timer()
+        self.assertIn("找不到名单", w.warning)
+        self.write(["甲", "乙", "丙"])
+        w.on_names_timer()
+        self.assertFalse(w.warning)
 
     def test_cancel_before_final_frame_keeps_next_name(self):
         w = self.window()
