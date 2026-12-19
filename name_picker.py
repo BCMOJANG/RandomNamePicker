@@ -113,7 +113,7 @@ def S(value):
 
 # ------------------------------ 项目信息 ------------------------------
 APP_NAME = "随机点名"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 AUTHOR = "BCMOJANG"
 PROJECT_URL = "https://github.com/BCMOJANG/RandomNamePicker"
 ISSUES_URL = PROJECT_URL + "/issues"
@@ -1209,4 +1209,7 @@ if __name__ == "__main__":
 
     window = FloatingWindow()
     window.show()
+    if "--smoke-test" in sys.argv:
+        # 让打包测试覆盖 Qt 平台插件、窗口显示和事件循环，不执行点名。
+        QTimer.singleShot(500, lambda: app.exit(0 if window.isVisible() else 1))
     sys.exit(app.exec_())

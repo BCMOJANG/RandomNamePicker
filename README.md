@@ -109,29 +109,34 @@ python -m unittest discover -s tests -v
 
 ## 打包成 exe
 
-仓库自带 PyInstaller 配置（`name_picker.spec`），只打包用到的 QtCore / QtGui / QtWidgets：
+在 Windows 10 / 11 上使用 Python 3.11。打包程序与 Python 解释器的位数一致。为 32 位 Windows 打包时请使用 x86 解释器。64 位 Windows 通常使用 x64 解释器。
 
-```bash
-pip install pyinstaller
-python -m PyInstaller name_picker.spec --noconfirm
-# 产物：dist/随机点名.exe（约 18.5 MB，单文件、无控制台窗口）
+在 PowerShell 运行以下命令，分别构建单文件版和文件夹版。
+
+```powershell
+python -m pip install --only-binary=:all: PyQt5==5.15.11 PyInstaller==6.16.0
+python -m PyInstaller name_picker.spec --clean --noconfirm
+$env:NP_BUILD_ONEDIR = '1'
+python -m PyInstaller name_picker.spec --clean --noconfirm
+Remove-Item Env:NP_BUILD_ONEDIR
 ```
 
-体积控制手段：先排掉 Qml / Quick / WebEngine / Designer / Network / Sql 等全部用不到的 Qt 模块，
-再剔掉动态 GL（`libEGL` / `libGLESv2`）、软件渲染（`opengl32sw.dll`，单个就有 20 MB）、
-d3d 编译器（`d3dcompiler_47.dll`）；插件只留 `platforms/qwindows.dll` 和 Windows 原生样式，
-翻译文件与 qml 目录一并丢掉，编译时 `optimize=2` 去掉 docstring / assert。
-原始 PyQt5 目录 142 MB，打包后单文件 18.5 MB。
-
-两个调试开关（环境变量）：
-
-| 变量 | 作用 |
+| 产物 | 使用方法 |
 |---|---|
-| `NP_BUILD_CONSOLE=1` | 构建带控制台的调试版（能看到 traceback），产物名带 `_debug` |
-| `NP_BUILD_ONEDIR=1` | 构建成文件夹模式：启动时不用解包，启动更快，但不是一个文件 |
+| `dist/随机点名.exe` | 可单独复制到其他电脑，运行时会解包到临时目录 |
+| `dist/随机点名_onedir/` | 完整复制或解压文件夹，保留 `_internal`，运行 `随机点名_onedir.exe` |
 
-注意：打包后 `names.txt`、`progress.json` 和 `config.json` 生成在 **exe 所在目录**，所以别把 exe 放在没有写权限的目录
-（例如 `C:\Program Files`）。开机自启动注册的也是 exe 自身，不再依赖 Python 环境。
+两种构建都保留 PyInstaller 收集的 Qt 平台插件和图形运行库，不使用 UPX。可以通过 `$env:NP_BUILD_CONSOLE = '1'` 构建带控制台的调试版，产物名带 `_debug`。
+
+用 `python tests/check_windows_packages.py x64`（32 位换成 `x86`）检查两份成品的实际架构，并在带空格和中文的临时路径独立启动。测试会使用 Windows Qt 平台插件，不依赖 Python 安装目录。
+
+`names.txt`、`progress.json` 和 `config.json` 保存在 **EXE 所在目录**。请放到有写入权限的文件夹，避免放在 `C:\Program Files`。移动程序后，如需开机自启动，请在设置里重新勾选。
+
+## 无法启动时
+
+- 提示「此应用无法在你的电脑上运行」时，在「设置 → 系统 → 关于」检查系统类型。v1.0 的 `default.exe` 只适用于支持 x64 的系统。
+- 单文件版双击后没有出现悬浮球时，试用同架构的文件夹版。请先完整解压再运行。
+- 出现 DLL 或 Qt 平台插件报错时，请确认文件夹中的依赖完整。反馈时请附上系统版本、系统类型、使用的包和报错原文，删去截图中的姓名等个人信息。
 
 ## 已知限制
 
