@@ -152,9 +152,9 @@ Remove-Item Env:NP_BUILD_ONEDIR
 
 ## 项目页维护
 
-`docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 `gh-pages` 分支根目录发布。更新网站时同步 `docs/` 的静态文件，保留已有的 `downloads/` 目录。
+`docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 main 分支的 docs/ 发布。docs/downloads/ 只保留最新版，历史版本可在 GitHub Releases 获取。
 
-正式发布前，在 GitHub Actions 中配置 Ed25519 私钥种子密文 `SIGNING_KEY`（Secret）和对应公钥 `SIGNING_PUBLIC_KEY`（Variable），均为 32 字节的十六进制编码。保护发布标签及签名权限。推送与 build_info.py 版本一致的 v 标签后，工作流生成两种架构的 NSIS 安装程序和 ZIP，签名 update.json 并同步 Pages 与 Releases。安装程序本身未做 Windows Authenticode 签名。
+正式发布前，在 GitHub Actions 中配置 Ed25519 私钥种子密文 `SIGNING_KEY`（Secret），对应公钥保存于 release-public.hex，均为 32 字节的十六进制编码。保护发布标签及签名权限。推送与 build_info.py 版本一致的 v 标签后，工作流生成两种架构的 NSIS 安装程序和 ZIP，签名 update.json 并同步 Pages 与 Releases。安装程序本身未做 Windows Authenticode 签名。
 
 正式版优先检查 Pages，失败后尝试 GitHub Releases。自启等待 10 分钟，手动打开等待 2 分钟，另加最多 60 秒随机延迟。成功检查后间隔 24 小时，失败后按 5、15、30、60 分钟重试。设置中的检查按钮可立即检测。签名和 SHA256 验证通过后，在结果窗关闭时静默安装并重启。没有远程配置。开发版只支持手动查询。
 

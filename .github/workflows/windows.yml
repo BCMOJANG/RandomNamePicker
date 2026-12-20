@@ -37,9 +37,8 @@ jobs:
       - name: Install build dependencies
         run: >-
           python -m pip install --only-binary=:all: PyQt5==5.15.11 PyInstaller==6.16.0 cryptography==44.0.3
-      - if: startsWith(github.ref, 'refs/tags/v')
+      - if: github.event_name == 'push'
         env:
-          SIGNING_PUBLIC_KEY: ${{ vars.SIGNING_PUBLIC_KEY }}
           RELEASE_DATE: ${{ needs.metadata.outputs.date }}
         run: python release.py prepare
       - name: Test roll call
@@ -93,11 +92,10 @@ jobs:
       - run: python release.py sign
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          SIGNING_PUBLIC_KEY: ${{ vars.SIGNING_PUBLIC_KEY }}
           RELEASE_DATE: ${{ needs.metadata.outputs.date }}
       - uses: actions/checkout@v7
         with:
-          ref: gh-pages
+          ref: main
           path: site
       - name: Publish signed packages and manifest
         env:
@@ -106,15 +104,12 @@ jobs:
           set -eu
           tag="$GITHUB_REF_NAME"
           gh release create "$tag" release/* --draft --verify-tag --generate-notes
-          mkdir -p "site/downloads/$tag"
-          cp release/* "site/downloads/$tag/"
-          cp docs/* site/
-          cp release/update.json* site/
+          python release.py publish site/docs
           git -C site config user.name github-actions
           git -C site config user.email github-actions[bot]@users.noreply.github.com
-          git -C site add .
+          git -C site add docs
           git -C site commit -m "Publish $tag"
-          git -C site push origin HEAD:gh-pages
+          git -C site push origin HEAD:main
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
           curl -fsSL --retry 12 --retry-all-errors --retry-delay 10 "https://bcmojang.github.io/RandomNamePicker/downloads/$tag/SHA256SUMS.txt" | cmp - release/SHA256SUMS.txt
           gh release edit "$tag" --draft=false

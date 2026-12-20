@@ -4,16 +4,18 @@ import json
 import os
 from pathlib import Path
 import sys
+import shutil
 import zipfile
 
 from build_info import VERSION
 
 out = Path("release")
+PUBLIC_KEY = Path("release-public.hex").read_text().strip()
 
 
 def prepare():
-    key = os.environ["SIGNING_PUBLIC_KEY"]
-    if len(bytes.fromhex(key)) != 32 or os.environ["GITHUB_REF_NAME"] != "v" + VERSION:
+    key = PUBLIC_KEY
+    if len(bytes.fromhex(key)) != 32 or os.environ["GITHUB_REF_NAME"] not in ("main", "v" + VERSION):
         raise ValueError("Check release tag and public key")
     date = os.environ["RELEASE_DATE"]
     Path("build_info.py").write_text(
@@ -34,7 +36,7 @@ def package(arch):
 def sign():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(os.environ["SIGNING_KEY"]))
-    if key.public_key().public_bytes_raw().hex() != os.environ["SIGNING_PUBLIC_KEY"].lower():
+    if key.public_key().public_bytes_raw().hex() != PUBLIC_KEY.lower():
         raise ValueError("Signing key mismatch")
     files = {}
     for arch in ("x64", "x86"):
@@ -50,7 +52,31 @@ def sign():
     (out / "update.json.sig").write_bytes(key.sign(data))
 
 
+def publish(docs):
+    tag = "v" + VERSION
+    root = docs / "downloads"
+    manifest = (out / "update.json").read_bytes()
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    signature = (out / "update.json.sig").read_bytes()
+    Ed25519PublicKey.from_public_bytes(bytes.fromhex(PUBLIC_KEY)).verify(signature, manifest)
+    info = json.loads(manifest)
+    if info["version"] != VERSION or tag not in (docs / "index.html").read_text():
+        raise ValueError("Site and release version mismatch")
+    for name, meta in info["files"].items():
+        if hashlib.sha256((out / name).read_bytes()).hexdigest() != meta["sha256"]:
+            raise ValueError(name)
+    shutil.copytree(out, root / tag, dirs_exist_ok=True)
+    for name in ("update.json", "update.json.sig"):
+        shutil.copy2(out / name, docs / name)
+    for old in root.glob("v*"):
+        if old.is_dir() and old.name != tag and old.name[1:].replace(".", "").isdigit():
+            shutil.rmtree(old)
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "publish":
+        publish(Path(sys.argv[2]))
+        sys.exit(0)
     if sys.argv[1] == "prepare":
         prepare()
     elif sys.argv[1] == "package":
