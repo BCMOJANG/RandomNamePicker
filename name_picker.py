@@ -114,7 +114,7 @@ def S(value):
 
 # ------------------------------ 项目信息 ------------------------------
 APP_NAME = "随机点名"
-APP_VERSION = "1.1"
+APP_VERSION = "1.1.1"
 AUTHOR = "BCMOJANG"
 PROJECT_URL = "https://bcmojang.github.io/RandomNamePicker/"
 ISSUES_URL = "https://github.com/BCMOJANG/RandomNamePicker/issues"
@@ -388,32 +388,47 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.names_path = names_path
         self.setWindowTitle("随机点名 - 设置")
-        self.resize(S(420), S(430))
         self.init_ui()
-        self.apply_theme()
+        self.reapply_ui_scale()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(S(20), S(20), S(20), S(20))
+        heading = QHBoxLayout()
+        title = QLabel("点名名单")
+        title.setObjectName("title")
+        heading.addWidget(title)
+        heading.addStretch()
+        self.roster_status = QLabel()
+        self.roster_status.setObjectName("status")
+        heading.addWidget(self.roster_status)
+        layout.addLayout(heading)
 
-        info_label = QLabel("名单文件：names.txt\n每行填写一个姓名，保存后自动生效。")
-        info_label.setWordWrap(True)
-        info_label.setAlignment(Qt.AlignCenter)
-        layout.addWidget(info_label)
+        self.open_btn = QPushButton("编辑名单")
+        self.open_btn.setObjectName("edit")
+        self.open_btn.setToolTip(self.names_path)
+        self.open_btn.setAutoDefault(False)
+        self.open_btn.clicked.connect(self.open_names_file)
+        layout.addWidget(self.open_btn)
+        hint = QLabel("names.txt  ·  每行一个姓名，保存后自动生效")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
 
         self.warning_label = QLabel()
         self.warning_label.setTextFormat(Qt.PlainText)
         self.warning_label.setWordWrap(True)
-        self.warning_label.setAlignment(Qt.AlignCenter)
+        self.warning_label.hide()
         layout.addWidget(self.warning_label)
         if isinstance(self.parent(), FloatingWindow):
             self.parent().warning_changed.connect(self.show_warning)
+            self.parent().progress_changed.connect(self.update_progress)
             self.show_warning(self.parent().warning)
+            self.update_progress()
 
-        # 界面缩放：0 = 自动（跟随屏幕分辨率），其余为手动倍率
+        self.add_divider()
         scale_row = QHBoxLayout()
+        scale_row.addWidget(QLabel("界面缩放"))
         scale_row.addStretch()
-        scale_row.addWidget(QLabel("界面缩放："))
         self.scale_combo = QComboBox()
         self.scale_combo.addItem("自动（跟随屏幕）", 0.0)
         for v in (0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0):
@@ -430,11 +445,10 @@ class SettingsDialog(QDialog):
         self.scale_combo.setCurrentIndex(index)
         self.scale_combo.currentIndexChanged.connect(self.on_scale_changed)
         scale_row.addWidget(self.scale_combo)
-        scale_row.addStretch()
         layout.addLayout(scale_row)
 
         self.scale_hint = QLabel()
-        self.scale_hint.setAlignment(Qt.AlignCenter)
+        self.scale_hint.setObjectName("hint")
         layout.addWidget(self.scale_hint)
         self.update_scale_hint()
 
@@ -442,32 +456,35 @@ class SettingsDialog(QDialog):
         self.auto_start_checkbox = QCheckBox("开机自启动")
         self.auto_start_checkbox.setChecked(is_auto_start_enabled())
         self.auto_start_checkbox.stateChanged.connect(self.on_auto_start_changed)
-        layout.addWidget(self.auto_start_checkbox, alignment=Qt.AlignCenter)
+        layout.addWidget(self.auto_start_checkbox)
+        self.add_divider()
 
-        # 关于
-        layout.addSpacing(S(6))
+        footer = QHBoxLayout()
         self.about_label = QLabel()
-        self.about_label.setAlignment(Qt.AlignCenter)
-        self.about_label.setWordWrap(True)
+        self.about_label.setObjectName("hint")
         self.about_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
-        self.about_label.setOpenExternalLinks(True)   # 点击链接交给系统浏览器
-        self.about_label.setToolTip("使用默认浏览器打开链接")
-        layout.addWidget(self.about_label)
+        self.about_label.setOpenExternalLinks(True)
+        footer.addWidget(self.about_label)
+        footer.addStretch()
+        self.close_btn = QPushButton("完成")
+        self.close_btn.setDefault(True)
+        self.close_btn.clicked.connect(self.accept)
+        footer.addWidget(self.close_btn)
+        layout.addLayout(footer)
 
-        # 按钮区域
-        btn_layout = QHBoxLayout()
-        self.open_btn = QPushButton("打开名单文件")
-        self.open_btn.clicked.connect(self.open_names_file)
-        btn_layout.addStretch()
-        btn_layout.addWidget(self.open_btn)
-        btn_layout.addStretch()
-        layout.addLayout(btn_layout)
+    def add_divider(self):
+        line = QWidget()
+        line.setObjectName("divider")
+        line.setFixedHeight(1)
+        self.layout().addWidget(line)
 
-        close_btn = QPushButton("关闭")
-        close_btn.clicked.connect(self.close)
-        layout.addWidget(close_btn, alignment=Qt.AlignCenter)
+    def update_progress(self):
+        window = self.parent()
+        total = len(window.names)
+        remaining = len(window.shuffled_names) - window.current_index
+        self.roster_status.setText(f"本轮已点 {total - remaining} / {total}")
 
-    def apply_theme(self):
+    def apply_theme(self, unit):
         is_light = get_windows_theme()
         link_color = "#175ab6" if is_light else "#8ac2ff"
         self.about_label.setText(
@@ -477,39 +494,44 @@ class SettingsDialog(QDialog):
             f'<a href="{PROJECT_URL}#downloads">下载新版</a>&nbsp;&nbsp;&nbsp;'
             f'<a href="{ISSUES_URL}">反馈问题</a>'
         )
-        self.warning_label.setStyleSheet("color: #8a4100" if is_light else "color: #ffbf78")
         if is_light:
-            self.setStyleSheet("""
-                QDialog { background-color: #f0f0f0; }
-                QLabel { color: #333; font-size: %dpt; }
-                QCheckBox { color: #333; }
-                QPushButton {
-                    background-color: #e1e1e1;
-                    color: #000;
-                    border: 1px solid #ccc;
-                    border-radius: 4px;
-                    padding: %dpx %dpx;
-                }
-                QPushButton:hover { background-color: #d0d0d0; }
-            """ % (S(12), S(6), S(12)))
+            bg, fg, muted, surface, border = "#f7f9fc", "#192b42", "#52647a", "#ffffff", "#cbd5e2"
+            warning, tint = "#864200", "#fff0d5"
         else:
-            self.setStyleSheet("""
-                QDialog { background-color: #2b2b2b; }
-                QLabel { color: #eee; font-size: %dpt; }
-                QCheckBox { color: #eee; }
-                QPushButton {
-                    background-color: #404040;
-                    color: #fff;
-                    border: 1px solid #505050;
-                    border-radius: 4px;
-                    padding: %dpx %dpx;
-                }
-                QPushButton:hover { background-color: #505050; }
-            """ % (S(12), S(6), S(12)))
+            bg, fg, muted, surface, border = "#19212d", "#f4f7fc", "#b3c2d7", "#283445", "#48576d"
+            warning, tint = "#ffd28a", "#443522"
+        self.warning_label.setStyleSheet(
+            f"color:{warning}; background:{tint}; padding:{unit(8)}px; border-radius:{unit(6)}px;")
+        self.setStyleSheet(f"""
+            QDialog {{ background:{bg}; }}
+            QLabel, QCheckBox, QPushButton, QComboBox {{
+                color:{fg}; font-size:{unit(15)}px;
+            }}
+            QLabel#title {{ font-size:{unit(21)}px; font-weight:bold; }}
+            QLabel#hint, QLabel#status {{ color:{muted}; font-size:{unit(13)}px; }}
+            QWidget#divider {{ background:{border}; }}
+            QCheckBox {{ spacing:{unit(8)}px; }}
+            QPushButton, QComboBox {{
+                background:{surface}; border:1px solid {border};
+                border-radius:{unit(7)}px; padding:{unit(7)}px {unit(14)}px;
+            }}
+            QComboBox QAbstractItemView {{
+                color:{fg}; background:{surface}; selection-background-color:#2756d5;
+                selection-color:white; font-size:{unit(15)}px;
+            }}
+            QPushButton:hover, QComboBox:hover {{ border-color:{link_color}; }}
+            QPushButton#edit {{
+                color:white; background:#2756d5; border:0;
+                padding:{unit(11)}px; font-weight:bold;
+            }}
+            QPushButton#edit:hover {{ background:#1c45b4; }}
+        """)
 
     def show_warning(self, message):
         self.warning_label.setText(message)
         self.warning_label.setVisible(bool(message))
+        if self.isVisible():
+            self.reapply_ui_scale()
 
     def open_names_file(self):
         try:
@@ -539,12 +561,27 @@ class SettingsDialog(QDialog):
 
     def reapply_ui_scale(self):
         """缩放改变后，本窗口自身也重排一次。"""
-        self.resize(S(420), S(430))
-        layout = self.layout()
-        if layout is not None:
-            layout.setContentsMargins(S(20), S(20), S(20), S(20))
-        self.apply_theme()
+        # 设置窗口必须始终能操作，以便在小屏幕上调回合适的倍率。
+        anchor = self if self.isVisible() else self.parent() or self
+        screen = QApplication.screenAt(anchor.frameGeometry().center()) or QApplication.primaryScreen()
+        area = screen.availableGeometry()
+        scale = min(max(UI_SCALE, 0.85), area.width() / 470, area.height() / 570)
+
+        def unit(px):
+            return max(1, round(px * scale))
+
+        margin = unit(24)
+        self.layout().setContentsMargins(margin, margin, margin, margin)
+        self.layout().setSpacing(unit(13))
+        self.apply_theme(unit)
         self.update_scale_hint()
+        self.layout().activate()
+        width = max(unit(430), self.minimumSizeHint().width())
+        self.resize(width, self.layout().totalHeightForWidth(width))
+        if self.isVisible():
+            frame = self.frameGeometry()
+            self.move(max(area.left(), min(frame.x(), area.right() - frame.width() + 1)),
+                      max(area.top(), min(frame.y(), area.bottom() - frame.height() + 1)))
 
     def on_auto_start_changed(self, state):
         current_state = is_auto_start_enabled()
@@ -867,6 +904,7 @@ class NameDialog(QDialog):
 class FloatingWindow(QWidget):
     closed = pyqtSignal()
     warning_changed = pyqtSignal(str)
+    progress_changed = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -1000,7 +1038,7 @@ class FloatingWindow(QWidget):
         stamp = file_stamp(self.names_path)
         if stamp is None and self.names_stamp is not None:
             # 编辑器原子替换的瞬间、或文件被临时移走：保持现状，绝不清空名单
-            self.read_warning = "找不到名单文件，暂用上次名单。点击「打开名单文件」可恢复。"
+            self.read_warning = "找不到名单文件，暂用上次名单。点击「编辑名单」可恢复。"
             self.update_warning()
             return False
         if stamp is not None and stamp == self.names_stamp:
@@ -1033,6 +1071,7 @@ class FloatingWindow(QWidget):
 
         self.names = new_names
         self.shuffled_names = drawn + remaining
+        self.progress_changed.emit()
         self._pending_round = None
         self.pool_dirty = True
         self.apply_pool_size()
@@ -1077,6 +1116,7 @@ class FloatingWindow(QWidget):
             self.reset_shuffle()
         name = self.shuffled_names[self.current_index]
         self.current_index += 1
+        self.progress_changed.emit()
         saved = save_progress(self.progress_path, self.shuffled_names[:self.current_index])
         self.progress_warning = "" if saved else "进度保存失败，重启后可能重复点名。请检查目录写入权限。"
         self.update_warning()

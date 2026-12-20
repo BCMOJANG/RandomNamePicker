@@ -12,16 +12,16 @@
 
 ---
 
-## 下载 v1.1
+## 下载 v1.1.1
 
-[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/SHA256SUMS.txt)
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1.1) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/SHA256SUMS.txt)
 
 | Windows 系统类型 | 单文件版，直接运行 | 文件夹版，完整解压后运行 |
 |---|---|---|
-| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip) |
-| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip) |
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86-folder.zip) |
 
-在「设置 → 系统 → 关于」查看系统类型。单文件版无法启动时，可以试试同一行的文件夹版。两个版本都无需安装 Python。升级时先退出旧版，将新程序放在原有 `names.txt` 旁即可继续使用原名单。
+官网「下载 ZIP」会匹配 Windows 位数并直接下载。无法确认系统类型时，请在「设置 → 系统 → 关于」查看后手动选择。两个版本都无需安装 Python。升级时先退出旧版，将新程序放在原有 `names.txt` 旁即可继续使用原名单。
 
 ## 特性
 
@@ -85,7 +85,7 @@ python name_picker.py
 
 > 这三个文件已加入 `.gitignore`。名单和进度包含姓名，分享程序时请勿一并发送。
 
-首次读取名单失败时程序会自动重试。如果运行中误删了 `names.txt`，在设置里点「打开名单文件」会用内存中的名单恢复文件。
+首次读取名单失败时程序会自动重试。如果运行中误删了 `names.txt`，在设置里点「编辑名单」会用内存中的名单恢复文件。
 
 名单会忽略空行和姓名两端的空白。重名提示会列出最多三个重复姓名及次数。程序保留每个名额，同名同学可在姓名后加学号以便区分。
 
@@ -95,6 +95,7 @@ python name_picker.py
 
 右键悬浮球 → **设置**：
 
+- **点名名单** 显示当前名单已点名额和总数。点击「编辑名单」打开 `names.txt`，保存后进度自动更新。
 - **界面缩放** —— 自动 / 75% / 100% / 125% / 150% / 200% / 250% / 300%，选中即刻生效并写入 `config.json`
 - **开机自启动**会检查注册的启动命令是否指向当前程序。移动程序后，重新勾选即可更新路径。
 - **关于** —— 项目主页、下载新版和反馈问题

@@ -283,6 +283,36 @@ class PickerTests(unittest.TestCase):
         w.sync_names()
         self.assertEqual(w.current_index, 1)
 
+    def test_settings_progress_follows_current_roster(self):
+        w = self.window()
+        dlg = picker.SettingsDialog(w.names_path, w)
+        dlg.show()
+        self.assertIn("0 / 3", dlg.roster_status.text())
+        first = w.get_next_name()
+        self.assertIn("1 / 3", dlg.roster_status.text())
+        self.write([n for n in w.names if n != first])
+        w.sync_names()
+        self.assertIn("0 / 2", dlg.roster_status.text())
+        self.write([first, first, "丁", "戊"])
+        w.sync_names()
+        self.assertIn("1 / 4", dlg.roster_status.text())
+        self.assertTrue(dlg.warning_label.isVisible())
+        dlg.close_btn.click()
+        self.assertFalse(dlg.isVisible())
+
+    def test_settings_scale_keeps_controls_accessible(self):
+        w = self.window()
+        dlg = picker.SettingsDialog(w.names_path, w)
+        dlg.show()
+        for scale in (3, 0.75, 1.5):
+            dlg.scale_combo.setCurrentIndex(dlg.scale_combo.findData(scale))
+            self.app.processEvents()
+            self.assertEqual(picker.UI_SCALE, scale)
+            self.assertLessEqual(dlg.height(), self.app.primaryScreen().availableGeometry().height())
+            self.assertTrue(dlg.rect().contains(dlg.close_btn.geometry()))
+            self.assertLess(dlg.open_btn.y(), dlg.scale_combo.y())
+            self.assertLess(dlg.scale_combo.y(), dlg.close_btn.y())
+
     def test_edit_errors_are_reported(self):
         w = self.window()
         dlg = picker.SettingsDialog(w.names_path, w)

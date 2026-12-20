@@ -35,7 +35,7 @@
           </a>
           <a class="secondary" href="#downloads">手动选择 ↓</a>
         </div>
-        <p class="release-note">v1.1 · 自动匹配 Windows 位数 · ZIP 解压后运行</p>
+        <p class="release-note">v1.1.1 · 自动匹配 Windows 位数 · ZIP 解压后运行</p>
       </div>
       <section class="demo" aria-label="用示例名单体验随机点名">
         <div class="paper">
@@ -52,40 +52,40 @@
       </section>
     </section>
     <section id="downloads" aria-labelledby="downloads-title">
-      <h2 id="downloads-title">下载 Windows 版 <small>v1.1</small></h2>
+      <h2 id="downloads-title">下载 Windows 版 <small>v1.1.1</small></h2>
       <p id="system-result" role="status" aria-live="polite"></p>
       <p>在「设置 → 系统 → 关于」查看系统类型。默认下载 ZIP 文件夹版，也可手动选择单文件 EXE。</p>
       <div class="packages">
         <div class="package" data-arch="x64">
           <h3>64 位 <span>x64</span></h3>
-          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip" download aria-label="下载 64 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
-          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64-folder.zip" download aria-label="下载 64 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
         </div>
         <div class="package" data-arch="x86">
           <h3>32 位 <span>x86</span></h3>
-          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip" download aria-label="下载 32 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
-          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe" download aria-label="下载 32 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86-folder.zip" download aria-label="下载 32 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
+          <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86.exe" download aria-label="下载 32 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
         </div>
       </div>
       <p class="package-note">文件夹版请完整解压，再运行与 <code>_internal</code> 文件夹同级的 EXE。</p>
       <div class="mirrors">
-        <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/SHA256SUMS.txt">查看 SHA-256 校验值</a>
-        <a href="https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1">GitHub 备用下载 ↗</a>
+        <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/SHA256SUMS.txt">查看 SHA-256 校验值</a>
+        <a href="https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1.1">GitHub 备用下载 ↗</a>
       </div>
     </section>
     <section id="guide">
       <h2>第一次使用</h2>
       <div class="steps">
         <article><b>01</b><h3>启动悬浮球</h3><p>将 ZIP 完整解压到可写文件夹，双击其中的 EXE。桌面右下角会出现「点名」。</p></article>
-        <article><b>02</b><h3>换成班级名单</h3><p>右键悬浮球，选择「设置」→「打开名单文件」。每行填写一个姓名，保存后自动生效。</p></article>
+        <article><b>02</b><h3>换成班级名单</h3><p>右键悬浮球，选择「设置」→「编辑名单」。每行填写一个姓名，保存后自动生效。</p></article>
         <article><b>03</b><h3>开始点名</h3><p>单击悬浮球抽取姓名，拖动即可调整位置。点完整轮后，下一次点击自动开始新一轮。</p></article>
       </div>
     </section>
     <section class="faq">
       <h2>常见问题</h2>
-      <details><summary>退出后还能接着点名吗？</summary><p>v1.1 会把本轮已点记录保存在程序旁的 progress.json。重启时会自动跳过已点名额。只要有两个不同的姓名，跨轮就不会连点同一个名字。网页演示仅使用示例名单，刷新即重置。</p></details>
-      <details><summary>为什么悬浮球上有感叹号？</summary><p>v1.1 会提示名单为空、姓名重复、文件读写失败等情况。悬停或进入设置查看详情。每个非空行都有一个名额，可以在重名同学的姓名后加上学号。</p></details>
-      <details><summary>下载后打不开怎么办？</summary><p>请先核对下载的版本和系统位数。v1.0 只支持 x64，32 位系统请改用 v1.1 的 x86 版。请把程序放到有写入权限的文件夹。仍有问题请<a href="https://github.com/BCMOJANG/RandomNamePicker/issues">反馈系统版本和报错信息</a>，无需提供真实名单。</p></details>
+      <details><summary>退出后还能接着点名吗？</summary><p>v1.1.1 会把本轮已点记录保存在程序旁的 progress.json。重启时会自动跳过已点名额。只要有两个不同的姓名，跨轮就不会连点同一个名字。网页演示仅使用示例名单，刷新即重置。</p></details>
+      <details><summary>为什么悬浮球上有感叹号？</summary><p>v1.1.1 会提示名单为空、姓名重复、文件读写失败等情况。悬停或进入设置查看详情。每个非空行都有一个名额，可以在重名同学的姓名后加上学号。</p></details>
+      <details><summary>下载后打不开怎么办？</summary><p>请先核对下载的版本和系统位数。v1.0 只支持 x64，32 位系统请改用 v1.1.1 的 x86 版。请把程序放到有写入权限的文件夹。仍有问题请<a href="https://github.com/BCMOJANG/RandomNamePicker/issues">反馈系统版本和报错信息</a>，无需提供真实名单。</p></details>
     </section>
   </main>
   <footer><span>RandomNamePicker · MIT</span><a href="https://github.com/BCMOJANG">BCMOJANG ↗</a></footer>
