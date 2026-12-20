@@ -6,7 +6,26 @@ let remaining = [...slots];
 let previous;
 let round = 1;
 
-button.addEventListener('click', () => {
+// 与桌面端保持一致：首帧 30ms，随后 4 × 60ms 和 5 × 80ms。
+async function roll() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const radius = 20 * parseFloat(getComputedStyle(result).fontSize) / (100 * 96 / 72);
+  const start = performance.now();
+  let deadline = start;
+  result.parentElement.setAttribute('aria-busy', 'true');
+  for (let step = 0; step < 10; step++) {
+    result.textContent = step === 0 ? '…' : slots[Math.floor(Math.random() * slots.length)].textContent;
+    result.style.filter = `blur(${radius * (1 - step / 10)}px)`;
+    deadline += step === 0 ? 30 : step < 5 ? 60 : 80;
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, deadline - performance.now())));
+  }
+  result.style.removeProperty('filter');
+}
+
+button.addEventListener('click', async () => {
+  if (button.disabled) return;
+  button.disabled = true;
+  await roll();
   if (!remaining.length) {
     round++;
     remaining = [...slots];
@@ -19,6 +38,8 @@ button.addEventListener('click', () => {
   remaining.splice(remaining.indexOf(selected), 1);
   selected.classList.add('drawn');
   result.textContent = selected.textContent;
+  result.parentElement.removeAttribute('aria-busy');
+  button.disabled = false;
   count.textContent = `第 ${round} 轮 · ${slots.length - remaining.length} / ${slots.length}`;
 });
 button.disabled = false;
@@ -57,7 +78,7 @@ async function detectWindows() {
 const check = document.querySelector('#check-system');
 const statusLine = document.querySelector('#system-result');
 const packages = document.querySelectorAll('.package');
-check.querySelector('span').textContent = '下载 ZIP';
+check.querySelector('span').textContent = '下载安装程序';
 check.addEventListener('click', async () => {
   if (check.hasAttribute('aria-busy')) return;
   check.setAttribute('aria-busy', 'true');
@@ -72,6 +93,21 @@ check.addEventListener('click', async () => {
   const bits = arch === 'x64' ? 64 : 32;
   const row = document.querySelector(`.package[data-arch="${arch}"]`);
   row.classList.add('recommended');
-  statusLine.textContent = `检测到 ${bits} 位 Windows，已请求下载 ${arch} 版 ZIP。若下载未开始，请点击下方高亮按钮。`;
-  row.querySelector('a[download][href$=".zip"]').click();
+  statusLine.textContent = `检测到 ${bits} 位 Windows，已请求下载 ${arch} 版安装程序。若下载未开始，请点击下方高亮按钮。`;
+  row.querySelector('a[download][href$="-setup.exe"]').click();
 });
+
+const zoom = document.querySelector('#zoom');
+if (zoom.showModal) {
+  document.querySelectorAll('.steps a[href$=".png"]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      const picture = zoom.querySelector('img');
+      picture.src = link.href;
+      picture.alt = link.querySelector('img').alt;
+      zoom.showModal();
+    });
+  });
+  zoom.addEventListener('click', () => zoom.close());
+}

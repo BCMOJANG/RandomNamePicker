@@ -12,16 +12,16 @@
 
 ---
 
-## 下载 v1.1.1
+## 下载 v1.2.0
 
-[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.1.1) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/SHA256SUMS.txt)
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.2.0) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.0/SHA256SUMS.txt)
 
-| Windows 系统类型 | 单文件版，直接运行 | 文件夹版，完整解压后运行 |
+| Windows 系统类型 | 安装版，双击安装 | 文件夹版，完整解压后运行 |
 |---|---|---|
-| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x64-folder.zip) |
-| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.1.1/RandomNamePicker-x86-folder.zip) |
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.0/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.0/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.0/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.0/RandomNamePicker-x86-folder.zip) |
 
-官网「下载 ZIP」会匹配 Windows 位数并直接下载。无法确认系统类型时，请在「设置 → 系统 → 关于」查看后手动选择。两个版本都无需安装 Python。升级时先退出旧版，将新程序放在原有 `names.txt` 旁即可继续使用原名单。
+官网默认下载安装程序。双击安装后可以删除安装包，从开始菜单打开「随机点名」。首次安装默认勾选开机自启动，之后可在设置里关闭。安装目录为 `%LOCALAPPDATA%\Programs\RandomNamePicker`。旧版用户请先退出旧程序，再将原有的 names.txt、config.json 和 progress.json 复制到安装目录。卸载保留这些文件。
 
 ## 特性
 
@@ -46,7 +46,7 @@
 | 依赖 | 仅 [PyQt5](https://pypi.org/project/PyQt5/)，无其他第三方库 |
 
 ```bash
-pip install PyQt5
+pip install PyQt5 cryptography
 ```
 
 ## 从源码启动
@@ -54,11 +54,11 @@ pip install PyQt5
 ```bash
 git clone https://github.com/BCMOJANG/RandomNamePicker.git
 cd RandomNamePicker
-pip install PyQt5
+pip install PyQt5 cryptography
 python name_picker.py
 ```
 
-或者直接下载 [`name_picker.py`](https://raw.githubusercontent.com/BCMOJANG/RandomNamePicker/main/name_picker.py) 单文件运行。
+源码运行需要同时保留 build_info.py 和 updater.py。
 
 1. 首次运行会在脚本同目录生成 `names.txt`，**一行一个名字**，保存为 UTF-8 或 ANSI(GBK) 都可以
 2. 屏幕右下角出现「点名」悬浮球 → 单击抽人，右键进设置
@@ -154,7 +154,9 @@ Remove-Item Env:NP_BUILD_ONEDIR
 
 `docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 `gh-pages` 分支根目录发布。更新网站时同步 `docs/` 的静态文件，保留已有的 `downloads/` 目录。
 
-Windows builds 工作流会分别检查 x64 与 x86 产物。发布时将单文件构建中的 EXE 及文件夹版 ZIP 放入 `downloads/v版本号/`，把相同文件和 `SHA256SUMS.txt` 附到对应的 GitHub Release。不要上传本机的名单、进度或配置。
+正式发布前，在 GitHub Actions 中配置 Ed25519 私钥种子密文 `SIGNING_KEY`（Secret）和对应公钥 `SIGNING_PUBLIC_KEY`（Variable），均为 32 字节的十六进制编码。保护发布标签及签名权限。推送与 build_info.py 版本一致的 v 标签后，工作流生成两种架构的 NSIS 安装程序和 ZIP，签名 update.json 并同步 Pages 与 Releases。安装程序本身未做 Windows Authenticode 签名。
+
+正式版优先检查 Pages，失败后尝试 GitHub Releases。自启等待 10 分钟，手动打开等待 2 分钟，另加最多 60 秒随机延迟。成功检查后间隔 24 小时，失败后按 5、15、30、60 分钟重试。设置中的检查按钮可立即检测。签名和 SHA256 验证通过后，在结果窗关闭时静默安装并重启。没有远程配置。开发版只支持手动查询。
 
 ## 已知限制
 

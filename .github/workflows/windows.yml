@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     paths:
       - '*.py'
@@ -12,7 +13,15 @@ on:
 permissions:
   contents: read
 jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    outputs:
+      date: ${{ steps.today.outputs.date }}
+    steps:
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
   package:
+    needs: metadata
     runs-on: windows-2022
     timeout-minutes: 20
     strategy:
@@ -27,7 +36,12 @@ jobs:
           architecture: ${{ matrix.arch }}
       - name: Install build dependencies
         run: >-
-          python -m pip install --only-binary=:all: PyQt5==5.15.11 PyInstaller==6.16.0
+          python -m pip install --only-binary=:all: PyQt5==5.15.11 PyInstaller==6.16.0 cryptography==44.0.3
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SIGNING_PUBLIC_KEY: ${{ vars.SIGNING_PUBLIC_KEY }}
+          RELEASE_DATE: ${{ needs.metadata.outputs.date }}
+        run: python release.py prepare
       - name: Test roll call
         run: python -m unittest discover -s tests -v
       - name: Build single executable and folder
@@ -41,11 +55,66 @@ jobs:
         run: python tests/check_windows_packages.py ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         with:
-          name: RandomNamePicker-${{ matrix.arch }}-single
-          path: dist/随机点名.exe
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
           name: RandomNamePicker-${{ matrix.arch }}-folder
           path: dist/随机点名_onedir/
           if-no-files-found: error
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: python release.py package ${{ matrix.arch }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.arch }}
+          path: release/
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [metadata, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    concurrency: publish-picker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - run: python -m pip install cryptography==44.0.3
+      - name: Build per-user installers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          for arch in x64 x86; do
+            python -m zipfile -e "release/RandomNamePicker-$arch-folder.zip" "payload-$arch"
+            makensis -DARCH="$arch" installer.nsi
+          done
+      - run: python release.py sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PUBLIC_KEY: ${{ vars.SIGNING_PUBLIC_KEY }}
+          RELEASE_DATE: ${{ needs.metadata.outputs.date }}
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: site
+      - name: Publish signed packages and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$GITHUB_REF_NAME"
+          gh release create "$tag" release/* --draft --verify-tag --generate-notes
+          mkdir -p "site/downloads/$tag"
+          cp release/* "site/downloads/$tag/"
+          cp docs/* site/
+          cp release/update.json* site/
+          git -C site config user.name github-actions
+          git -C site config user.email github-actions[bot]@users.noreply.github.com
+          git -C site add .
+          git -C site commit -m "Publish $tag"
+          git -C site push origin HEAD:gh-pages
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          curl -fsSL --retry 12 --retry-all-errors --retry-delay 10 "https://bcmojang.github.io/RandomNamePicker/downloads/$tag/SHA256SUMS.txt" | cmp - release/SHA256SUMS.txt
+          gh release edit "$tag" --draft=false

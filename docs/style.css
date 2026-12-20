@@ -1,4 +1,4 @@
-:root { --ink:#17293b; --blue:#2756d5; --edge:#d0d7d5; color:var(--ink); background:#faf9f3; font:16px/1.75 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif }
+:root { --ink:#17293b; --blue:#2454bd; --edge:#dadde2; color:var(--ink); background:#fafafa; font:16px/1.75 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif }
 * { box-sizing:border-box }
 body { margin:0 }
 header, main, footer { width:min(1100px, 88%); margin:auto }
@@ -12,50 +12,56 @@ header { height:84px; border-bottom:1px solid var(--edge) }
 .brand { font-size:21px; font-weight:bold; gap:12px }
 .brand svg { transform:rotate(-12deg); color:var(--blue) }
 nav, .actions { gap:32px; font-size:15px; font-weight:600 }
-.hero { display:grid; grid-template-columns:1fr 1fr; gap:6%; padding:96px 0 105px; align-items:center }
+.hero { display:grid; grid-template-columns:1fr 1fr; gap:6%; padding:72px 0 82px; align-items:center }
 .tag, .steps b { font:bold 14px/1.5 monospace; color:var(--blue); letter-spacing:.08em }
 .tag i { display:inline-block; width:14px; height:14px; margin-right:7px; background:var(--blue); vertical-align:-2px; mask:linear-gradient(90deg,#000 45%,transparent 45% 55%,#000 55%),linear-gradient(#000 45%,transparent 45% 55%,#000 55%); mask-composite:intersect }
-h1 { margin:20px 0 18px; font-size:clamp(56px,6.5vw,86px); line-height:1.2; letter-spacing:-.06em }
+h1 { margin:20px 0 18px; font-size:clamp(56px,6.5vw,86px); line-height:1.2; letter-spacing:-.035em }
 h1 span { color:var(--blue) }
 p { color:#465768; margin:0 }
 .lead p { font-size:clamp(16px,1.5vw,20px); line-height:1.95 }
 .actions { margin-top:32px }
 .lead .release-note { margin-top:16px; font-size:13px; line-height:1.65; color:#576775 }
-.primary, button { gap:10px; padding:13px 24px; border-radius:12px; background:var(--blue); color:white; font-weight:700; justify-content:center }
+.primary, button { gap:10px; padding:13px 24px; border-radius:7px; background:var(--blue); color:white; font-weight:700; justify-content:center }
 .primary:hover { color:white; background:#183fa9; text-decoration:none }
 .primary svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 .demo { position:relative; width:94%; max-width:455px; justify-self:center; isolation:isolate }
-.demo::before, .demo::after, .paper { border:2px solid var(--ink); border-radius:22px }
-.demo::before, .demo::after { content:""; position:absolute; inset:0; z-index:-1 }
-.demo::before { transform:rotate(6deg); background:#a4c6ff; box-shadow:3px 4px var(--ink) }
-.demo::after { transform:rotate(-4deg); background:#ffdc80 }
-.paper { padding:30px 34px; background:repeating-linear-gradient(0deg,transparent 0 31px,#e8eff7 31px 32px),white }
-.star { position:absolute; width:80px; height:80px; right:-32px; top:-40px; transform:rotate(12deg) }
+.paper { padding:18px 24px 22px; background:#e5e5e5; border:1px solid #999; border-radius:8px; box-shadow:0 12px 32px #24292f14 }
 .demo-head { font-size:15px }
 #count { color:#465768; font-variant-numeric:tabular-nums }
 .result { text-align:center; font-weight:bold; font-size:clamp(38px,4.8vw,60px); line-height:1.25; margin:40px 0 }
-#name { background:linear-gradient(transparent 73%,#ffdf79 73% 94%,transparent 94%) }
+#name { display:inline-block; color:#202020 }
 ul { display:flex; padding:0; list-style:none; justify-content:space-between; margin:0 0 25px; font-size:15px }
 .drawn { color:#697687; text-decoration:line-through 2px var(--blue) }
-button { font:inherit; font-weight:bold; cursor:pointer; width:100%; background:var(--ink); border:none }
-button svg { color:var(--blue); background:white; border-radius:6px }
+button { font:inherit; font-weight:bold; cursor:pointer; width:100%; background:#45494f; border:none }
+button svg { color:#30343a; background:white; border-radius:6px }
 button:hover { background:var(--blue) }
 button:active { transform:translateY(2px) }
 #downloads, #guide, .faq, footer { border-top:1px solid var(--edge); padding:44px 0 56px }
 #downloads h2 { margin-bottom:12px }
 #downloads small { color:var(--blue); font:600 17px monospace; vertical-align:middle }
-.packages { margin:24px 0 12px; border-radius:16px; border:1px solid var(--edge); background:white; padding:0 24px }
-.package { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; gap:20px; padding:18px 0 }
+.packages { margin:24px 0 12px; border-radius:9px; border:1px solid var(--edge); background:white; padding:0 24px }
+.package { display:grid; grid-template-columns:repeat(3, 1fr); align-items:center; gap:20px; padding:18px 0 }
 .package + .package { border-top:1px solid var(--edge) }
 .package h3 { margin:0 }
 .package span { font:600 15px monospace; margin-left:6px }
 .package h3 span { color:#576775 }
-.package a { padding:10px; color:var(--blue); background:#edf3ff; text-align:center; font-weight:bold; border-radius:10px }
+.package a { padding:10px; color:var(--blue); background:#edf3ff; text-align:center; font-weight:bold; border-radius:6px }
 .package a:hover { color:white; background:var(--blue); text-decoration:none }
 .mirrors { display:flex; gap:24px; flex-wrap:wrap; margin-top:12px; color:var(--blue) }
 .mirrors, .package-note { font-size:14px }
 h2 { margin:0 0 28px; font-size:30px; line-height:1.4 }
-.steps { display:grid; grid-template-columns:repeat(3,1fr); gap:6% }
+.steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3%; margin-top:28px }
+.steps article { display:grid; grid-template-rows:subgrid; grid-row:span 4; gap:14px }
+.steps h3 { margin:0 }
+.steps b { margin-right:8px }
+.steps p a { color:var(--blue); text-decoration:underline }
+.shot { display:flex; align-items:center; justify-content:center; padding:12px; background:#f0f1f3; border-radius:8px; cursor:zoom-in }
+.shot img { display:block; max-width:100%; max-height:238px; box-shadow:0 3px 10px #17293b15 }
+.menu-shot { gap:10px; min-height:150px }
+.menu-shot a { cursor:zoom-in }
+.menu-shot span { color:#617387 }
+#pick:disabled { cursor:wait }
+kbd { font:14px monospace; padding:2px 5px; border:1px solid var(--edge); border-radius:4px; background:white }
 h3 { margin:6px 0; font-size:20px }
 summary { cursor:pointer; font-weight:bold; padding:14px 0 }
 details { border-bottom:1px solid var(--edge) }
@@ -65,13 +71,13 @@ footer { color:#465768; font-size:14px; padding:25px 0 }
   header { height:68px }
   nav, .actions { gap:18px; font-size:14px }
   .brand { font-size:17px; gap:7px }
-  .hero { grid-template-columns:1fr; gap:68px; padding:52px 0 70px }
+  .hero { grid-template-columns:1fr; gap:40px; padding:52px 0 70px }
   .lead { text-align:center }
   .actions { justify-content:center; margin-top:28px }
   .primary { padding:12px 16px }
   .demo { width:92% }
   .paper { padding:25px 20px }
-  .star { width:62px; height:62px; right:-20px; top:-32px }
+
   #downloads h2 { font-size:clamp(23px, 7vw, 30px) }
   .packages { padding:0 14px }
   .package { grid-template-columns:1fr 1fr; gap:12px }
@@ -79,11 +85,28 @@ footer { color:#465768; font-size:14px; padding:25px 0 }
   .package a { font-size:14px; padding:10px 2px }
   .package span { font-size:13px; margin-left:2px }
   .mirrors { gap:6px 16px }
-  .steps { grid-template-columns:1fr; gap:25px }
+  .steps { grid-template-columns:1fr; gap:34px }
+  .steps article { grid-template-rows:auto; grid-row:auto; gap:10px }
   ul { font-size:14px }
   footer { font-size:12px }
 }
 #system-result:not(:empty) { margin-bottom:12px; color:var(--blue); font-weight:600 }
-.package.recommended a[href$=".zip"] { background:var(--blue); color:white }
-.package.recommended a[href$=".zip"]:hover { background:#183fa9 }
+.package.recommended a[href$="-setup.exe"] { background:var(--blue); color:white }
+.package.recommended a[href$="-setup.exe"]:hover { background:#183fa9 }
 .package.recommended h3::after { content:"推荐"; font-size:14px; color:var(--blue); margin-left:10px }
+code { overflow-wrap:anywhere }
+:focus-visible { outline:3px solid #4773ce; outline-offset:4px }
+
+.package a[href$="-setup.exe"] { color:white; background:var(--blue) }
+.package a[href$="-setup.exe"]:hover { background:#183fa9 }
+@media (max-width:420px) {
+  .lead br { display:none }
+  .actions { flex-wrap:wrap; gap:12px }
+  nav { gap:10px }
+  .paper { padding:16px 12px }
+  ul { font-size:13px }
+}
+#zoom { padding:52px 14px 14px; border:0; border-radius:10px; cursor:zoom-out }
+#zoom::backdrop { background:#101821aa }
+#zoom img { display:block; width:min(82vw,720px); max-height:70vh; object-fit:contain }
+#zoom button { position:absolute; right:8px; top:6px; width:40px; height:40px; padding:0; font-size:26px; background:white; color:var(--ink) }

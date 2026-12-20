@@ -114,7 +114,7 @@ def S(value):
 
 # ------------------------------ 项目信息 ------------------------------
 APP_NAME = "随机点名"
-APP_VERSION = "1.1.1"
+from build_info import VERSION as APP_VERSION, RELEASE_DATE
 AUTHOR = "BCMOJANG"
 PROJECT_URL = "https://bcmojang.github.io/RandomNamePicker/"
 ISSUES_URL = "https://github.com/BCMOJANG/RandomNamePicker/issues"
@@ -219,7 +219,7 @@ def apply_ui_scale_setting(value=None):
 
 
 # ------------------------------ 自启动相关函数 (Windows) ------------------------------
-def get_startup_command():
+def startup_target():
     """获取自启动命令字符串"""
     # 打包成 exe 后直接注册 exe 自己（无控制台窗口，不需要 pythonw）
     if getattr(sys, "frozen", False):
@@ -240,6 +240,10 @@ def get_startup_command():
     command = f'"{python_path}" "{script_path}"'
     return command
 
+def get_startup_command():
+    return startup_target() + " --autostart"
+
+
 def is_auto_start_enabled():
     """只有注册表命令指向当前副本时，才显示已启用。"""
     if platform.system() != 'Windows':
@@ -250,7 +254,7 @@ def is_auto_start_enabled():
                             0, winreg.KEY_READ) as key:
             value, _ = winreg.QueryValueEx(key, "RandomNameCaller")
         return (isinstance(value, str) and
-                ntpath.normcase(value.strip()) == ntpath.normcase(get_startup_command()))
+                ntpath.normcase(value.strip()) in (ntpath.normcase(get_startup_command()), ntpath.normcase(startup_target())))
     except FileNotFoundError:
         return False
     except Exception:
@@ -394,10 +398,10 @@ class SettingsDialog(QDialog):
     def init_ui(self):
         layout = QVBoxLayout(self)
         heading = QHBoxLayout()
-        title = QLabel("点名名单")
+        title = QLabel("名单")
         title.setObjectName("title")
         heading.addWidget(title)
-        heading.addStretch()
+
         self.roster_status = QLabel()
         self.roster_status.setObjectName("status")
         heading.addWidget(self.roster_status)
@@ -408,8 +412,9 @@ class SettingsDialog(QDialog):
         self.open_btn.setToolTip(self.names_path)
         self.open_btn.setAutoDefault(False)
         self.open_btn.clicked.connect(self.open_names_file)
-        layout.addWidget(self.open_btn)
-        hint = QLabel("names.txt  ·  每行一个姓名，保存后自动生效")
+        heading.addStretch()
+        heading.addWidget(self.open_btn)
+        hint = QLabel("每行一个姓名，保存后生效。")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -430,7 +435,7 @@ class SettingsDialog(QDialog):
         scale_row.addWidget(QLabel("界面缩放"))
         scale_row.addStretch()
         self.scale_combo = QComboBox()
-        self.scale_combo.addItem("自动（跟随屏幕）", 0.0)
+        self.scale_combo.addItem("跟随屏幕", 0.0)
         for v in (0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0):
             self.scale_combo.addItem("%d%%" % round(v * 100), v)
         try:
@@ -466,11 +471,19 @@ class SettingsDialog(QDialog):
         self.about_label.setOpenExternalLinks(True)
         footer.addWidget(self.about_label)
         footer.addStretch()
-        self.close_btn = QPushButton("完成")
+        self.update_btn = QPushButton("检查更新")
+        self.update_btn.setAutoDefault(False)
+        updates = getattr(self.parent(), "updates", None)
+        self.update_btn.setEnabled(updates is not None)
+        if updates:
+            updates.status.connect(self.update_btn.setText)
+            self.update_btn.clicked.connect(updates.manual)
+        footer.addWidget(self.update_btn)
+        layout.addLayout(footer)
+        self.close_btn = QPushButton("关闭")
         self.close_btn.setDefault(True)
         self.close_btn.clicked.connect(self.accept)
-        footer.addWidget(self.close_btn)
-        layout.addLayout(footer)
+        layout.addWidget(self.close_btn, alignment=Qt.AlignRight)
 
     def add_divider(self):
         line = QWidget()
@@ -486,19 +499,19 @@ class SettingsDialog(QDialog):
 
     def apply_theme(self, unit):
         is_light = get_windows_theme()
-        link_color = "#175ab6" if is_light else "#8ac2ff"
+        link_color = "#405870" if is_light else "#91d8c6"
         self.about_label.setText(
             f'<style>a {{ color: {link_color} }}</style>'
-            f'{APP_NAME} v{APP_VERSION}　作者 {AUTHOR}<br>'
+            f'{APP_NAME} v{APP_VERSION}　{RELEASE_DATE}<br>'
             f'<a href="{PROJECT_URL}">项目主页</a>&nbsp;&nbsp;&nbsp;'
-            f'<a href="{PROJECT_URL}#downloads">下载新版</a>&nbsp;&nbsp;&nbsp;'
-            f'<a href="{ISSUES_URL}">反馈问题</a>'
+            f'<a href="{PROJECT_URL}#downloads">下载</a>&nbsp;&nbsp;&nbsp;'
+            f'<a href="{ISSUES_URL}">反馈</a>'
         )
         if is_light:
-            bg, fg, muted, surface, border = "#f7f9fc", "#192b42", "#52647a", "#ffffff", "#cbd5e2"
+            bg, fg, muted, surface, border = "#e5e5e5", "#24272b", "#595f67", "#ffffff", "#cbd5e2"
             warning, tint = "#864200", "#fff0d5"
         else:
-            bg, fg, muted, surface, border = "#19212d", "#f4f7fc", "#b3c2d7", "#283445", "#48576d"
+            bg, fg, muted, surface, border = "#202624", "#f4f7fc", "#b3c2d7", "#303936", "#48576d"
             warning, tint = "#ffd28a", "#443522"
         self.warning_label.setStyleSheet(
             f"color:{warning}; background:{tint}; padding:{unit(8)}px; border-radius:{unit(6)}px;")
@@ -507,24 +520,19 @@ class SettingsDialog(QDialog):
             QLabel, QCheckBox, QPushButton, QComboBox {{
                 color:{fg}; font-size:{unit(15)}px;
             }}
-            QLabel#title {{ font-size:{unit(21)}px; font-weight:bold; }}
+            QLabel#title {{ font-size:{unit(15)}px; font-weight:bold; }}
             QLabel#hint, QLabel#status {{ color:{muted}; font-size:{unit(13)}px; }}
             QWidget#divider {{ background:{border}; }}
             QCheckBox {{ spacing:{unit(8)}px; }}
             QPushButton, QComboBox {{
                 background:{surface}; border:1px solid {border};
-                border-radius:{unit(7)}px; padding:{unit(7)}px {unit(14)}px;
+                border-radius:{unit(3)}px; padding:{unit(7)}px {unit(14)}px;
             }}
             QComboBox QAbstractItemView {{
-                color:{fg}; background:{surface}; selection-background-color:#2756d5;
+                color:{fg}; background:{surface}; selection-background-color:#405870;
                 selection-color:white; font-size:{unit(15)}px;
             }}
             QPushButton:hover, QComboBox:hover {{ border-color:{link_color}; }}
-            QPushButton#edit {{
-                color:white; background:#2756d5; border:0;
-                padding:{unit(11)}px; font-weight:bold;
-            }}
-            QPushButton#edit:hover {{ background:#1c45b4; }}
         """)
 
     def show_warning(self, message):
@@ -614,7 +622,7 @@ class NameDialog(QDialog):
         self.default_font_size = S(100)
         self.min_font_size = S(30)
         self.margin = S(40)
-        self.bar_height = S(38)       # 自绘标题栏高度（不参与文字尺寸）
+        self.bar_height = S(48)       # 自绘标题栏高度（不参与文字尺寸）
         # 短名字会让点名框窄得突兀：框宽至少按这么多个汉字计算
         # （4 个字 ≈ 615px @100pt；改成 3 约 478px，5 约 749px）
         self.min_text_chars = 4
@@ -641,30 +649,27 @@ class NameDialog(QDialog):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # ---------------- 自绘标题栏：标题 + 问号 + 关闭（问号在关闭左边）----------------
+        # ---------------- 自绘标题栏：问号 + 关闭（问号在关闭左边）----------------
         self.bar_layout = QHBoxLayout()
         self.bar_layout.setContentsMargins(S(12), S(8), S(8), 0)
         self.bar_layout.setSpacing(S(6))
 
-        self.title_label = QLabel("随机点名结果")
-        self.title_label.setObjectName("titleLabel")
-        self.bar_layout.addWidget(self.title_label)
         self.bar_layout.addStretch()
 
         self.help_btn = QPushButton("?")
         self.help_btn.setAutoDefault(False)
         self.help_btn.setObjectName("helpButton")
-        self.help_btn.setFixedSize(S(26), S(26))
+        self.help_btn.setFixedSize(S(36), S(36))
         self.help_btn.setCursor(Qt.PointingHandCursor)
         self.help_btn.setToolTip("%s v%s · 关于本项目 / 使用说明\n%s"
                                  % (APP_NAME, APP_VERSION, PROJECT_URL))
         self.help_btn.clicked.connect(self.open_project_page)
         self.bar_layout.addWidget(self.help_btn)
 
-        self.close_btn = QPushButton("✕")
+        self.close_btn = QPushButton("×")
         self.close_btn.setAutoDefault(False)
         self.close_btn.setObjectName("closeButton")
-        self.close_btn.setFixedSize(S(26), S(26))
+        self.close_btn.setFixedSize(S(36), S(36))
         self.close_btn.setCursor(Qt.PointingHandCursor)
         self.close_btn.setToolTip("关闭")
         self.close_btn.clicked.connect(self.close)
@@ -707,55 +712,19 @@ class NameDialog(QDialog):
         event.accept()
 
     def apply_theme(self):
-        is_light = get_windows_theme()
-        if is_light:
-            base = """
-                QDialog { background-color: white; }
-                QLabel { color: black; }
-                QPushButton {
-                    background-color: #e1e1e1;
-                    border: 1px solid #ccc;
-                    border-radius: 4px;
-                }
-                QPushButton:hover { background-color: #d0d0d0; }
-            """
-        else:
-            base = """
-                QDialog { background-color: #2b2b2b; }
-                QLabel { color: white; }
-                QPushButton {
-                    background-color: #404040;
-                    color: white;
-                    border: 1px solid #505050;
-                    border-radius: 4px;
-                }
-                QPushButton:hover { background-color: #505050; }
-            """
-        # 样式表不能写成 self.styleSheet() + 追加：apply_theme 会被多次调用，那样会越叠越长
-        self.setStyleSheet(base + self.help_button_style(is_light))
-
-    def help_button_style(self, is_light):
-        """自绘标题栏的样式：QPushButton 通用规则会把问号/关闭涂成方块按钮。"""
-        if is_light:
-            border, color, hover_bg, hover_color = "#c8c8c8", "#8a8a8a", "#ececec", "#222222"
-            title_color = "#666666"
-        else:
-            border, color, hover_bg, hover_color = "#5a5a5a", "#9a9a9a", "#3d3d3d", "#ffffff"
-            title_color = "#aaaaaa"
-        return """
-            QLabel#titleLabel { color: %s; font-size: %dpt; }
-            QPushButton#helpButton, QPushButton#closeButton {
-                background-color: transparent;
-                border: 1px solid %s;
-                border-radius: %dpx;
-                color: %s;
-                font-size: %dpt;
-                font-weight: normal;
-                padding: 0px;
-            }
-            QPushButton#helpButton:hover { background-color: %s; color: %s; }
-            QPushButton#closeButton:hover { background-color: #e81123; color: #ffffff; }
-        """ % (title_color, S(11), border, S(13), color, S(13), hover_bg, hover_color)
+        self.setStyleSheet(f"""
+            QDialog {{ background:#e5e5e5; border:2px solid #999999; }}
+            QLabel {{ color:#202020; }}
+            QPushButton {{ color:#ffffff; background:#45494f; border:0;
+                           border-radius:{S(4)}px; font-size:{S(16)}px; }}
+            QPushButton:hover {{ background:#30343a; }}
+            QPushButton#helpButton, QPushButton#closeButton {{
+                background:white; color:#202020; font:bold {S(23)}px "Arial";
+                border:1px solid #888; border-radius:{S(18)}px;
+            }}
+            QPushButton#helpButton:hover {{ background:#d2d6da; }}
+            QPushButton#closeButton:hover {{ background:#af3636; color:white; }}
+        """)
 
     def open_project_page(self):
         """点击问号：用默认浏览器打开项目主页。"""
@@ -767,7 +736,7 @@ class NameDialog(QDialog):
         已按名单预置尺寸时：默认字号直接用预置值；其它字号必须**实测**名单里最宽的
         那个名字——不能按字号等比缩放，字体度量不是严格线性的，差几像素就会裁掉名字。
         """
-        font = QFont("黑体", font_size)
+        font = QFont("Microsoft YaHei", font_size)
         font.setBold(True)
         metrics = QFontMetrics(font)
         if self.fixed_text_size is not None and font_size == self.default_font_size:
@@ -794,7 +763,7 @@ class NameDialog(QDialog):
             self.fixed_text_size = None
             self.adjust_to_content(self.name_label.text())
             return
-        font = QFont("黑体", self.default_font_size)
+        font = QFont("Microsoft YaHei", self.default_font_size)
         font.setBold(True)
         metrics = QFontMetrics(font)
         rects = [(metrics.boundingRect(n), n) for n in names]
@@ -843,7 +812,7 @@ class NameDialog(QDialog):
                 self.resize(self.max_width, self.max_height)
         
         # 应用字体
-        font = QFont("黑体", self.current_font_size)
+        font = QFont("Microsoft YaHei", self.current_font_size)
         font.setBold(True)
         self.name_label.setFont(font)
         
@@ -860,13 +829,13 @@ class NameDialog(QDialog):
         self.default_font_size = S(100)
         self.min_font_size = S(30)
         self.margin = S(40)
-        self.bar_height = S(38)
+        self.bar_height = S(48)
         self.current_font_size = self.default_font_size
         self.fixed_text_size = None
         self.pool_widest = None
         self.confirm_btn.setFixedSize(S(100), S(40))
-        self.help_btn.setFixedSize(S(26), S(26))
-        self.close_btn.setFixedSize(S(26), S(26))
+        self.help_btn.setFixedSize(S(36), S(36))
+        self.close_btn.setFixedSize(S(36), S(36))
         self.bar_layout.setContentsMargins(S(12), S(8), S(8), 0)
         self.bar_layout.setSpacing(S(6))
         self.content_layout.setContentsMargins(S(20), S(10), S(20), S(20))
@@ -953,7 +922,7 @@ class FloatingWindow(QWidget):
     def init_ui(self):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowOpacity(0.85)
+        self.setWindowOpacity(0.95)
 
         self.label = QLabel("点名", self)
         self.label.setAlignment(Qt.AlignCenter)
@@ -972,7 +941,7 @@ class FloatingWindow(QWidget):
         self.label.setStyleSheet("""
             QLabel {
                 color: white;
-                background-color: rgba(0, 0, 0, 0.75);
+                background-color: #363a40;
                 font-family: "Microsoft YaHei";
                 font-size: %dpx;
                 font-weight: bold;
@@ -1134,7 +1103,7 @@ class FloatingWindow(QWidget):
         self.apply_pool_size()   # 框尺寸只在滚动开始前更新一次，滚动中绝不动窗口
         if self.names and self.current_index >= len(self.shuffled_names):
             self._prepare_next_round()
-        self.name_dialog.update_content("...")
+        self.name_dialog.update_content("…")
         self.animation_step = 0
         self.animation_running = True
 
@@ -1231,6 +1200,9 @@ class FloatingWindow(QWidget):
 
 # ------------------------------ 程序入口 ------------------------------
 if __name__ == "__main__":
+    import updater
+    if len(sys.argv) == 3 and sys.argv[1] == "--install-update":
+        sys.exit(updater.install(sys.argv[2]))
     if sys.stderr is None:
         logger.addHandler(logging.NullHandler())
     # 高 DPI 属性必须在创建 QApplication 之前设置，否则 Qt 直接忽略
@@ -1241,7 +1213,9 @@ if __name__ == "__main__":
 
     window = FloatingWindow()
     window.show()
-    if "--smoke-test" in sys.argv:
+    if "--smoke-test" in sys.argv or "--update-test" in sys.argv:
         # 让打包测试覆盖 Qt 平台插件、窗口显示和事件循环，不执行点名。
         QTimer.singleShot(500, lambda: app.exit(0 if window.isVisible() else 1))
+    else:
+        window.updates = updater.Updates(window, "--autostart" in sys.argv)
     sys.exit(app.exec_())
