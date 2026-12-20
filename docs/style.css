@@ -83,3 +83,7 @@ footer { color:#465768; font-size:14px; padding:25px 0 }
   ul { font-size:14px }
   footer { font-size:12px }
 }
+#system-result:not(:empty) { margin-bottom:12px; color:var(--blue); font-weight:600 }
+.package.recommended a { background:var(--blue); color:white }
+.package.recommended a:hover { background:#183fa9 }
+.package.recommended h3::after { content:"推荐"; font-size:14px; color:var(--blue); margin-left:10px }

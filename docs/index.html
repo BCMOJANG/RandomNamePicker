@@ -6,8 +6,8 @@
   <meta name="description" content="Windows 课堂随机点名悬浮球，支持离线名单、进度保存和跨轮防重复。在线体验点名，查看下载与使用方法。">
   <title>随机点名 · RandomNamePicker</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./demo.js"></script>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script defer src="./demo.js?v=2"></script>
 </head>
 <body>
   <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -30,10 +30,10 @@
         <h1>随机点名<span>。</span></h1>
         <p>讲课时，轻点桌面悬浮球就能抽取一位同学。<br>每轮每个名额只抽一次，名单保存在本机。</p>
         <div class="actions">
-          <a class="primary" href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 64 位版
+          <a class="primary" id="check-system" href="#downloads">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>选择下载版本</span>
           </a>
-          <a class="secondary" href="#downloads">其他版本 ↓</a>
+          <a class="secondary" href="#downloads">手动选择 ↓</a>
         </div>
         <p class="release-note">v1.1 · 单文件 EXE · 无需安装 Python</p>
       </div>
@@ -53,14 +53,15 @@
     </section>
     <section id="downloads" aria-labelledby="downloads-title">
       <h2 id="downloads-title">下载 Windows 版 <small>v1.1</small></h2>
+      <p id="system-result" role="status" aria-live="polite"></p>
       <p>在「设置 → 系统 → 关于」查看系统类型。通常选择单文件版，如果双击没有反应，试试同一行的文件夹版。</p>
       <div class="packages">
-        <div class="package">
+        <div class="package" data-arch="x64">
           <h3>64 位 <span>x64</span></h3>
           <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64.exe" download aria-label="下载 64 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
           <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x64-folder.zip" download aria-label="下载 64 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
         </div>
-        <div class="package">
+        <div class="package" data-arch="x86">
           <h3>32 位 <span>x86</span></h3>
           <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86.exe" download aria-label="下载 32 位 单文件版 EXE">单文件版 <span>EXE ↓</span></a>
           <a href="https://bcmojang.github.io/RandomNamePicker/downloads/v1.1/RandomNamePicker-x86-folder.zip" download aria-label="下载 32 位 文件夹版 ZIP">文件夹版 <span>ZIP ↓</span></a>
