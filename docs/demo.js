@@ -39,6 +39,7 @@ button.addEventListener('click', async () => {
   selected.classList.add('drawn');
   result.textContent = selected.textContent;
   result.parentElement.removeAttribute('aria-busy');
+  button.querySelector('span').textContent = remaining.length ? '再点一位' : '开始下一轮';
   button.disabled = false;
   count.textContent = `第 ${round} 轮 · ${slots.length - remaining.length} / ${slots.length}`;
 });
@@ -111,3 +112,22 @@ if (zoom.showModal) {
   });
   zoom.addEventListener('click', () => zoom.close());
 }
+
+document.querySelector('#reset').addEventListener('click', () => {
+  if (button.disabled) return;
+  slots.forEach(slot => slot.classList.remove('drawn'));
+  remaining = [...slots];
+  previous = undefined;
+  round = 1;
+  result.textContent = '轮到谁？';
+  count.textContent = '第 1 轮 · 0 / 6';
+  button.querySelector('span').textContent = '试着点一次';
+});
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || event.target !== document.body || zoom.open ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const box = button.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > innerHeight) return;
+  event.preventDefault();
+  if (!event.repeat) button.click();
+});

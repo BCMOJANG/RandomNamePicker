@@ -100,7 +100,7 @@ code { overflow-wrap:anywhere }
 .package a[href$="-setup.exe"] { color:white; background:var(--blue) }
 .package a[href$="-setup.exe"]:hover { background:#183fa9 }
 @media (max-width:420px) {
-  .lead br { display:none }
+  .lead p br { display:none }
   .actions { flex-wrap:wrap; gap:12px }
   nav { gap:10px }
   .paper { padding:16px 12px }
@@ -110,3 +110,45 @@ code { overflow-wrap:anywhere }
 #zoom::backdrop { background:#101821aa }
 #zoom img { display:block; width:min(82vw,720px); max-height:70vh; object-fit:contain }
 #zoom button { position:absolute; right:8px; top:6px; width:40px; height:40px; padding:0; font-size:26px; background:white; color:var(--ink) }
+
+/* 课堂练习册 */
+:root { background:#faf8f0; --ink:#202e45; --blue:#244ec1; --edge:#d9d8cd }
+.lead { position:relative }
+h1 { font-size:clamp(52px,5.4vw,76px); line-height:1.32 }
+h1 em { font-style:normal; background:linear-gradient(transparent 76%,#ffdf73 76% 94%,transparent 94%) }
+.plane { position:absolute; top:8%; left:49%; width:34%; height:auto; color:var(--ink); transform:rotate(-6deg) }
+.hero { padding:68px 0 84px }
+.demo { isolation:isolate }
+.demo::before { content:""; position:absolute; inset:0; background:#f8d66c; border:1px solid #b99a3d; transform:rotate(4deg); z-index:-1; border-radius:5px }
+.paper { position:relative; border:1px solid #cecbbd; border-radius:5px; padding:28px 32px 16px 44px;
+  background:linear-gradient(90deg, transparent 26px,#ebafa9 26px 27px,transparent 27px),repeating-linear-gradient(0deg,white 0 30px,#dce7f5 30px 31px); box-shadow:0 8px 24px #46391514 }
+.paper::before { content:""; position:absolute; width:98px; height:28px; left:38%; top:-15px; background:#ffdd75bd; transform:rotate(-5deg) }
+.demo-head strong { letter-spacing:.09em }
+.result { margin:34px 0 }
+#name { color:#213b78 }
+#roster { display:grid; grid-template-columns:repeat(3,1fr); gap:9px 12px; margin-bottom:22px }
+#roster li { display:flex; gap:8px; align-items:center; justify-content:center }
+#roster li::before { content:""; border:1.5px solid #76849a; width:15px; height:15px; border-radius:3px; background:white }
+#roster .drawn { text-decoration:none; color:#52617e }
+#roster .drawn::before { background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m1 8 5 6 9-13' fill='none' stroke='%23c34732' stroke-width='2.5'/%3E%3C/svg%3E") center/contain }
+.options { display:flex; align-items:center; justify-content:space-between; color:#54647c; font-size:13px; margin-top:10px }
+#reset { background:transparent; width:auto; color:var(--blue); padding:4px 0 }
+#reset:hover { text-decoration:underline }
+#pick svg { transition:transform .3s }
+#pick:hover svg { transform:rotate(18deg) }
+#pick:disabled svg { transform:rotate(180deg) }
+.shot { background:#edebe2 }
+.steps b { background:#ffdf73; color:var(--ink); padding:3px 6px; display:inline-block; transform:rotate(-5deg) }
+@media(max-width:800px) {
+  .hero { padding:34px 0 56px; gap:48px }
+  .plane { left:67%; top:10%; width:min(28%,128px) }
+  .paper { padding:24px 16px 12px 32px; background-position:-9px 0 }
+  .options { font-size:12px }
+  #roster { gap:7px }
+}
+@media(max-width:460px) { .options span { font-size:0 } .options span::before { content:"示例名单"; font-size:12px } }
+@media(prefers-reduced-motion:reduce) { #pick svg { transition:none } }
+@media(max-width:460px) {
+  h1 { font-size:clamp(40px,12vw,52px) }
+  .plane { top:11%; left:72%; width:26% }
+}

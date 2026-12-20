@@ -6,8 +6,8 @@
   <meta name="description" content="下载 Windows 随机点名。点击桌面悬浮球抽取姓名，名单保存在本机，重启后接着上次的进度点名。支持 64 位和 32 位系统。">
   <title>随机点名 · RandomNamePicker</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=5">
-  <script defer src="./demo.js?v=5"></script>
+  <link rel="stylesheet" href="./style.css?v=6">
+  <script defer src="./demo.js?v=6"></script>
 </head>
 <body>
   <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -27,7 +27,12 @@
     <section class="hero">
       <div class="lead">
         <div class="tag"><i></i> WINDOWS 10 / 11</div>
-        <h1>随机点名</h1>
+        <h1>今天，<br><em>谁来回答？</em></h1>
+        <svg class="plane" viewBox="0 0 180 100" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+          <path stroke-dasharray="5 6" stroke-linecap="round" d="M4 81Q75 91 62 55C51 33 15 77 90 60"/>
+          <path fill="#ffda66" d="M83 39 169 6 139 78 114 55 102 69 103 49Z"/>
+          <path fill="#fff9db" d="m103 49 66-43-55 49-12 14Z"/><path d="M114 55l25 23"/>
+        </svg>
         <p>轻点桌面悬浮球，抽一位同学回答问题。<br>每轮不重复，下节课接着点。</p>
         <div class="actions">
           <a class="primary" id="check-system" href="#downloads">
@@ -39,10 +44,11 @@
       </div>
       <section class="demo" aria-label="用示例名单体验随机点名">
         <div class="paper">
-          <div class="demo-head"><strong>课堂演示</strong><span id="count">第 1 轮 · 0 / 6</span></div>
+          <div class="demo-head"><strong>课堂点名册</strong><span id="count">第 1 轮 · 0 / 6</span></div>
           <div class="result" aria-live="polite" aria-atomic="true"><span id="name">轮到谁？</span></div>
           <ul id="roster" aria-label="示例名单"><li>陈晨</li><li>林晓</li><li>周一</li><li>张扬</li><li>李可</li><li>苏雨</li></ul>
-          <button type="button" id="pick" disabled><svg aria-hidden="true"><use href="#dice"/></svg>点名</button>
+          <button type="button" id="pick" disabled><svg aria-hidden="true"><use href="#dice"/></svg><span>试着点一次</span></button>
+          <div class="options"><span>示例名单 · 可按空格点名</span><button type="button" id="reset">重新开始</button></div>
           <noscript>在线演示需要启用 JavaScript。</noscript>
         </div>
       </section>
