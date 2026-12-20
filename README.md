@@ -152,7 +152,7 @@ Remove-Item Env:NP_BUILD_ONEDIR
 
 ## 项目页维护
 
-`docs/` 包含网页源码，演示只使用示例姓名。GitHub Pages 从 main 分支的 docs/ 发布。docs/downloads/ 只保留最新版，历史版本可在 GitHub Releases 获取。
+`docs/` 包含网页源码，演示只使用示例姓名。网页和下载统一在 main 分支的 docs/ 维护。Pages 来源仍为 gh-pages 时，工作流会同步该目录。切换到 main 的 /docs 后直接发布。docs/downloads/ 只保留最新版，历史版本可在 GitHub Releases 获取。
 
 正式发布前，在 GitHub Actions 中配置 Ed25519 私钥种子密文 `SIGNING_KEY`（Secret），对应公钥保存于 release-public.hex，均为 32 字节的十六进制编码。保护发布标签及签名权限。推送与 build_info.py 版本一致的 v 标签后，工作流生成两种架构的 NSIS 安装程序和 ZIP，签名 update.json 并同步 Pages 与 Releases。安装程序本身未做 Windows Authenticode 签名。
 

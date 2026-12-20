@@ -1,0 +1,31 @@
+name: Sync website from main
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: publish-picker
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Mirror docs only while Pages still uses the legacy branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .source.branch)
+          if [ "$source" != gh-pages ]; then exit 0; fi
+          git fetch --depth=1 origin gh-pages
+          if git diff --quiet FETCH_HEAD HEAD:docs; then exit 0; fi
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          page=$(git commit-tree HEAD:docs -p FETCH_HEAD -m "Sync docs from $(git rev-parse --short HEAD)")
+          git push origin "$page:refs/heads/gh-pages"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

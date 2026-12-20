@@ -110,6 +110,11 @@ jobs:
           git -C site add docs
           git -C site commit -m "Publish $tag"
           git -C site push origin HEAD:main
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .source.branch)" = gh-pages ]; then
+            git -C site fetch --depth=1 origin gh-pages
+            page=$(git -C site commit-tree HEAD:docs -p FETCH_HEAD -m "Publish $tag")
+            git -C site push origin "$page:refs/heads/gh-pages"
+          fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
           curl -fsSL --retry 12 --retry-all-errors --retry-delay 10 "https://bcmojang.github.io/RandomNamePicker/downloads/$tag/SHA256SUMS.txt" | cmp - release/SHA256SUMS.txt
           gh release edit "$tag" --draft=false
