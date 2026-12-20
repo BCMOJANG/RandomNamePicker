@@ -57,16 +57,21 @@ async function detectWindows() {
 const check = document.querySelector('#check-system');
 const statusLine = document.querySelector('#system-result');
 const packages = document.querySelectorAll('.package');
-check.querySelector('span').textContent = '下载前检测';
+check.querySelector('span').textContent = '下载 ZIP';
 check.addEventListener('click', async () => {
+  if (check.hasAttribute('aria-busy')) return;
+  check.setAttribute('aria-busy', 'true');
   packages.forEach(row => row.classList.remove('recommended'));
   statusLine.textContent = '正在检测这台设备的系统类型…';
   const { arch, message } = await detectWindows();
+  check.removeAttribute('aria-busy');
   if (!arch) {
     statusLine.textContent = message;
     return;
   }
   const bits = arch === 'x64' ? 64 : 32;
-  statusLine.textContent = `检测到 ${bits} 位 Windows，推荐 ${arch} 版。点击下方高亮的版本即可下载。`;
-  document.querySelector(`.package[data-arch="${arch}"]`).classList.add('recommended');
+  const row = document.querySelector(`.package[data-arch="${arch}"]`);
+  row.classList.add('recommended');
+  statusLine.textContent = `检测到 ${bits} 位 Windows，已请求下载 ${arch} 版 ZIP。若下载未开始，请点击下方高亮按钮。`;
+  row.querySelector('a[download][href$=".zip"]').click();
 });
