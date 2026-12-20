@@ -1,0 +1,40 @@
+name: Stage v1.2.0 verified builds
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage-120.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50661599087
+          pattern: RandomNamePicker-*-folder
+          path: artifacts
+      - name: Package tested Windows builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sudo apt-get install -y nsis
+          mkdir release
+          for arch in x64 x86; do
+            mv "artifacts/RandomNamePicker-$arch-folder" "payload-$arch"
+            test -f "payload-$arch/_internal/python311.dll"
+            (cd "payload-$arch" && python -m zipfile -c "../release/RandomNamePicker-$arch-folder.zip" 随机点名_onedir.exe _internal)
+            makensis -V2 -DARCH="$arch" installer.nsi
+          done
+          gh release create v1.2.0 release/* --draft --title "随机点名 v1.2.0" --target "$(git rev-parse HEAD)" --notes "新增当前用户安装程序、签名更新和手动检查。调整点名及设置界面，官网增加截图教程。"
+          mkdir -p docs/downloads
+          mv release docs/downloads/v1.2.0
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add docs/downloads
+          git commit -m '加入已通过 Windows 启动测试的 v1.2.0 双架构程序及安装包'
+          git push origin HEAD:main
