@@ -1,0 +1,37 @@
+name: Assemble tested v1.2.1 packages
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage-121.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v1.2.1
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50778937635
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sudo apt-get install -y nsis
+          for arch in x64 x86; do
+            python -m zipfile -e "release/RandomNamePicker-$arch-folder.zip" "payload-$arch"
+            makensis -V2 -DARCH="$arch" installer.nsi
+          done
+          gh release create v1.2.1 release/* --draft --verify-tag --title "随机点名 v1.2.1" --notes "程序和安装包采用新图标，点名悬浮窗改为半透明黑底。沿用 v1.2.0 更新签名公钥。"
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add -f release
+          git commit -m '暂存 v1.2.1 安装包供离线签名校验'
+          git push origin HEAD:refs/heads/staging/sign-121
