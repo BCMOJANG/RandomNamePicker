@@ -400,6 +400,17 @@ def get_windows_theme():
 
 
 # ------------------------------ 设置对话框 ------------------------------
+class UpdateStatusLabel(QLabel):
+    """Keep wrapped download details fully visible in narrow settings windows."""
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setMinimumHeight(self.heightForWidth(self.width()))
+
+    def setText(self, text):
+        super().setText(text)
+        self.setMinimumHeight(self.heightForWidth(self.width()))
+
+
 class SettingsDialog(QDialog):
     """设置窗口：显示说明、打开名单文件按钮、自启动复选框"""
     def __init__(self, names_path, parent=None):
@@ -491,7 +502,8 @@ class SettingsDialog(QDialog):
         self.update_btn.setEnabled(updates is not None)
         footer.addWidget(self.update_btn)
         layout.addLayout(footer)
-        self.update_status = QLabel()
+        self.update_status = UpdateStatusLabel()
+        self.update_status.setWordWrap(True)
         self.update_status.setObjectName("hint")
         self.update_status.hide()
         self.update_bar = QProgressBar()

@@ -112,15 +112,21 @@ class UpdatesTest(unittest.TestCase):
         meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
         info = dict(version="1.2.3", files={"sample": meta})
         values = []
-        with patch.object(u, "urlopen", side_effect=[io.BytesIO(data), io.BytesIO(data)]):
-            u.download(info, "sample", self.root / "sample", values.append)
-        self.assertEqual(values, [0, 50, 99, 100])
+        def record(*args):
+            values.append(args)
+        with patch.object(u, "urlopen", return_value=io.BytesIO(data)), \
+                patch.object(u.time, "monotonic", side_effect=[i / 8 for i in range(9)]):
+            u.download(info, "sample", self.root / "sample", record)
+        self.assertEqual([v[0] for v in values], [0, 50, 99, 100])
+        self.assertEqual(values[1], (50, len(data) // 2, len(data), 512 * 1024))
+        self.assertEqual(u.format_size(2.5 * 1024**2), "2.5 MB")
         values.clear()
         meta["sha256"] = "bad"
         with patch.object(u, "urlopen", side_effect=[io.BytesIO(data), io.BytesIO(data)]):
             with self.assertRaises(ValueError):
-                u.download(info, "sample", self.root / "sample", values.append)
-        self.assertNotIn(100, values)
+                u.download(info, "sample", self.root / "sample", record)
+        self.assertNotIn(100, [v[0] for v in values])
+        self.assertEqual(values.count((0, 0, len(data), 0.0)), 2)
 
     def test_real_restart_failure_restores_old_files(self):
         temp = self.root / ".picker-test"

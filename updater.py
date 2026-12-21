@@ -62,6 +62,14 @@ def latest():
         return info
 
 
+def format_size(count):
+    if count >= 1024 ** 2:
+        return f"{count / 1024 ** 2:.1f} MB"
+    if count >= 1024:
+        return f"{count / 1024:.1f} KB"
+    return f"{count:.0f} B"
+
+
 def download(info, filename, path, progress=None):
     meta = info["files"][filename]
     size = meta["size"]
@@ -70,23 +78,28 @@ def download(info, filename, path, progress=None):
     suffix = f'v{info["version"]}/{filename}'
     for base in (SITE + "downloads/", f"https://github.com/{REPO}/releases/download/"):
         digest = hashlib.sha256()
-        percent = 0
+        speed = 0.0
         if progress:
-            progress(0)
+            progress(0, 0, size, speed)
         try:
             with urlopen(base + suffix, timeout=30) as stream, path.open("wb") as out:
-                while chunk := stream.read(256 * 1024):
+                last_time, last_size = time.monotonic(), 0
+                while chunk := stream.read(64 * 1024):
                     if out.tell() + len(chunk) > size:
                         raise ValueError("Oversized package")
                     digest.update(chunk)
                     out.write(chunk)
-                    current = min(99, out.tell() * 100 // size)
-                    if progress and current != percent:
-                        percent = current
-                        progress(percent)
+                    received = out.tell()
+                    now = time.monotonic()
+                    elapsed = now - last_time
+                    if progress and (elapsed >= .4 or received == size):
+                        if elapsed >= .1:
+                            speed = (received - last_size) / elapsed
+                        progress(min(99, received * 100 // size), received, size, speed)
+                        last_time, last_size = now, received
             if path.stat().st_size == size and digest.hexdigest() == meta["sha256"]:
                 if progress:
-                    progress(100)
+                    progress(100, size, size, speed)
                 return
         except OSError:
             continue
@@ -262,7 +275,7 @@ def cleanup(current=None):
 
 class Updates(QObject):
     changed = pyqtSignal()
-    progress = pyqtSignal(int)
+    progress = pyqtSignal(int, int, int, float)
     completed = pyqtSignal(str, object)
 
     def __init__(self, window, startup):
@@ -292,8 +305,12 @@ class Updates(QObject):
         self.message, self.percent = message, percent
         self.changed.emit()
 
-    def on_progress(self, percent):
-        self.show_state("正在下载" if percent < 100 else "校验通过，正在解压", percent)
+    def on_progress(self, percent, received, total, speed):
+        if percent == 100:
+            self.show_state("校验通过，正在解压", percent)
+            return
+        rate = f"{format_size(speed)}/s" if speed else "测速中…"
+        self.show_state(f"正在下载  {format_size(received)} / {format_size(total)}  ·  {rate}", percent)
 
     def manual(self):
         self.check(True)

@@ -1,3 +1,3 @@
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 RELEASE_DATE = "开发版"
 PUBLIC_KEY = ""

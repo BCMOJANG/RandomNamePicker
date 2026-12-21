@@ -389,7 +389,14 @@ class PickerTests(unittest.TestCase):
         self.assertEqual(dlg.update_status.text(), "当前是最新版本")
         self.assertTrue(dlg.update_bar.isHidden())
         w.updates.busy = True
-        w.updates.progress.emit(42)
+        w.updates.progress.emit(42, 42 * 1024**2, 100 * 1024**2, 512 * 1024)
+        self.assertIn("42.0 MB / 100.0 MB", dlg.update_status.text())
+        self.assertIn("512.0 KB/s", dlg.update_status.text())
+        self.assertTrue(dlg.update_status.wordWrap())
+        dlg.resize(360, dlg.height())
+        self.app.processEvents()
+        label = dlg.update_status
+        self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
         self.assertEqual(dlg.update_bar.value(), 42)
         self.assertFalse(dlg.update_btn.isEnabled())
         dlg.close()
