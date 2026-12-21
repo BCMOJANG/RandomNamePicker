@@ -81,6 +81,32 @@ class UpdatesTest(unittest.TestCase):
             self.assertEqual((self.root / "_internal/test.dll").read_text(), expected)
             self.assertEqual((self.root / "names.txt").read_text(), "keep")
 
+    def test_cleanup_waits_for_commit_and_retries_locked_files(self):
+        folder = self.root / ".picker-test"
+        (folder / "backup").mkdir(parents=True)
+        (folder / "随机点名_onedir.exe").touch()
+        (self.root / "names.txt").write_text("keep")
+        marker = folder / ".complete"
+        def commit(_):
+            self.assertTrue((folder / "backup").exists())
+            marker.touch()
+        with patch.object(u, "ROOT", self.root), patch.object(u.time, "sleep", commit):
+            with patch.object(u.shutil, "rmtree", side_effect=PermissionError):
+                u.cleanup(folder.name)
+            self.assertTrue(marker.exists())
+            u.cleanup()
+        self.assertFalse(folder.exists())
+        self.assertEqual((self.root / "names.txt").read_text(), "keep")
+
+    def test_incomplete_update_keeps_rollback_files(self):
+        folder = self.root / ".picker-incomplete"
+        (folder / "backup").mkdir(parents=True)
+        (folder / ".started").touch()
+        with patch.object(u, "ROOT", self.root), patch.object(u.time, "sleep"):
+            u.cleanup(folder.name)
+            u.cleanup()
+        self.assertTrue((folder / "backup").exists())
+
     def test_progress_only_completes_after_checksum(self):
         data = b"x" * (512 * 1024)
         meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())

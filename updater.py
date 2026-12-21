@@ -169,7 +169,8 @@ def acknowledge(folder):
         try:
             (ROOT / folder / ".started").touch()
         except OSError:
-            pass  # The helper will time out and restore the backup.
+            return  # The helper will time out and restore the backup.
+        threading.Thread(target=cleanup, args=(folder,), daemon=True).start()
 
 
 def install(name, handshake=False):
@@ -222,10 +223,41 @@ def install(name, handshake=False):
     return 0
 
 
-def cleanup():
-    for marker in ROOT.glob(".picker-*/.complete"):
-        if time.time() - marker.stat().st_mtime > 3 * DAY:
-            shutil.rmtree(marker.parent, ignore_errors=True)
+def cleanup(current=None):
+    """Only the installed app can remove the helper after startup commits."""
+    if current:
+        if not re.fullmatch(r"\.picker-[a-z0-9_]+", current):
+            return
+        folders = [ROOT / current]
+    else:
+        folders = [p.parent for p in ROOT.glob(".picker-*/.complete")
+                   if re.fullmatch(r"\.picker-[a-z0-9_]+", p.parent.name)]
+    for folder in folders:
+        marker = folder / ".complete"
+        for _ in range(60):
+            try:
+                if not folder.is_dir() or folder.resolve() != ROOT.resolve() / folder.name:
+                    break
+                if marker.is_file():
+                    # Windows locks the running helper. Keep the completion marker
+                    # until all payload files are gone so later starts can retry.
+                    (folder / "随机点名_onedir.exe").unlink(missing_ok=True)
+                    for name in ("_internal", "backup"):
+                        entry = folder / name
+                        if entry.is_dir():
+                            shutil.rmtree(entry)
+                    for name in (".ready", ".install", ".started"):
+                        (folder / name).unlink(missing_ok=True)
+                    if any(entry != marker for entry in folder.iterdir()):
+                        break  # Preserve unexpected files.
+                    marker.unlink()
+                    folder.rmdir()
+                    break
+                if not current:
+                    break
+            except OSError:
+                pass
+            time.sleep(.25)
 
 
 class Updates(QObject):
@@ -250,6 +282,7 @@ class Updates(QObject):
         self.stamp = ROOT / ".picker-check"
         self.lock = QLockFile(str(ROOT / ".picker-update.lock"))
         if self.frozen and PUBLIC_KEY:
+            threading.Thread(target=cleanup, daemon=True).start()
             delay = (600 if startup else 120) + random.randint(0, 60)
             if self.stamp.exists():
                 delay = max(delay, min(DAY, self.stamp.stat().st_mtime + DAY - time.time()))
@@ -288,7 +321,6 @@ class Updates(QObject):
             if version(info["version"]) > version(VERSION):
                 result = "发现新版 " + info["version"]
                 if self.frozen and PUBLIC_KEY:
-                    cleanup()
                     helper = stage(info, self.progress.emit)
         except Exception:
             result, helper = "", None

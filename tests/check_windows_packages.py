@@ -56,11 +56,13 @@ def check_package(source, arch):
                                 raise RuntimeError("Update helper not ready")
                             time.sleep(.1)
                         (staged / ".install").touch()
-                    if helper.wait(timeout=150) or not (staged / ".started").exists():
+                    if helper.wait(timeout=150):
                         raise RuntimeError("Restart acknowledgement failed")
                 time.sleep(3)
-                if not (staged / "backup" / exe.name).is_file():
-                    raise RuntimeError("Missing update backup")
+                if staged.exists():
+                    raise RuntimeError("Completed update left a staging directory")
+                if not exe.is_file() or not (folder / "names.txt").is_file():
+                    raise RuntimeError("Update cleanup removed installed files")
         print(f"{arch} {'folder' if source.is_dir() else 'single'} startup OK")
 
 
