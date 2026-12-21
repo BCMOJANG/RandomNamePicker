@@ -27,7 +27,7 @@ import winreg
 import ctypes
 import ctypes.wintypes
 from PyQt5.QtCore import Qt, QPoint, pyqtSignal, QTimer, QSaveFile, QIODevice
-from PyQt5.QtGui import QFont, QMouseEvent, QFontMetrics
+from PyQt5.QtGui import QIcon, QFont, QMouseEvent, QFontMetrics
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QDialog, QVBoxLayout,
     QPushButton, QHBoxLayout, QMenu,
@@ -922,7 +922,6 @@ class FloatingWindow(QWidget):
     def init_ui(self):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowOpacity(0.95)
 
         self.label = QLabel("点名", self)
         self.label.setAlignment(Qt.AlignCenter)
@@ -941,7 +940,7 @@ class FloatingWindow(QWidget):
         self.label.setStyleSheet("""
             QLabel {
                 color: white;
-                background-color: #363a40;
+                background-color: rgba(0, 0, 0, 153);
                 font-family: "Microsoft YaHei";
                 font-size: %dpx;
                 font-weight: bold;
@@ -1208,6 +1207,7 @@ if __name__ == "__main__":
     # 高 DPI 属性必须在创建 QApplication 之前设置，否则 Qt 直接忽略
     configure_high_dpi()
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), "picker.ico")))
     # 缩放：优先用 config.json 里的手动倍率，否则按屏幕高度自动（1080p 及以下为 1.0）
     apply_ui_scale_setting(load_config().get("ui_scale"))
 

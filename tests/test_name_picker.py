@@ -58,6 +58,14 @@ class PickerTests(unittest.TestCase):
         window.deleteLater()
         self.app.sendPostedEvents(None, QEvent.DeferredDelete)
 
+    def test_ball_background_and_icon(self):
+        w = self.window()
+        image = w.grab().toImage()
+        self.assertEqual(image.pixelColor(6, image.height() // 2).getRgb(), (0, 0, 0, 153))
+        self.assertEqual(w.windowOpacity(), 1.0)
+        icon = picker.QIcon(str(Path(picker.__file__).with_name("picker.ico")))
+        self.assertFalse(icon.pixmap(32, 32).isNull())
+
     def test_one_slot_per_line_including_duplicates(self):
         names = ["甲", "甲", "乙", "丙"]
         self.write(names)

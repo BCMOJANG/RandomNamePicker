@@ -8,6 +8,8 @@ OutFile "release/RandomNamePicker-${ARCH}-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\RandomNamePicker"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\RandomNamePicker"
+!define MUI_ICON "picker.ico"
+!define MUI_UNICON "picker.ico"
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_PAGE_HEADER_TEXT "安装随机点名"
 !define MUI_PAGE_HEADER_SUBTEXT "仅为当前用户安装。"
