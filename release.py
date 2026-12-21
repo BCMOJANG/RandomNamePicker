@@ -60,12 +60,17 @@ def publish(docs):
     signature = (out / "update.json.sig").read_bytes()
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(PUBLIC_KEY)).verify(signature, manifest)
     info = json.loads(manifest)
-    if info["version"] != VERSION or tag not in (docs / "index.html").read_text():
+    # Switch download links only when the verified packages are published.
+    page = docs / "index.html"
+    previous = json.loads((docs / "update.json").read_bytes())["version"]
+    html = page.read_text(encoding="utf-8").replace("v" + previous, tag)
+    if info["version"] != VERSION or tag not in html:
         raise ValueError("Site and release version mismatch")
     for name, meta in info["files"].items():
         if hashlib.sha256((out / name).read_bytes()).hexdigest() != meta["sha256"]:
             raise ValueError(name)
     shutil.copytree(out, root / tag, dirs_exist_ok=True)
+    page.write_text(html, encoding="utf-8")
     for name in ("update.json", "update.json.sig"):
         shutil.copy2(out / name, docs / name)
     for old in root.glob("v*"):
