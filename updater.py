@@ -62,7 +62,7 @@ def latest():
         return info
 
 
-def download(info, filename, path):
+def download(info, filename, path, progress=None):
     meta = info["files"][filename]
     size = meta["size"]
     if not 0 < size <= 256 * 1024**2:
@@ -70,6 +70,9 @@ def download(info, filename, path):
     suffix = f'v{info["version"]}/{filename}'
     for base in (SITE + "downloads/", f"https://github.com/{REPO}/releases/download/"):
         digest = hashlib.sha256()
+        percent = 0
+        if progress:
+            progress(0)
         try:
             with urlopen(base + suffix, timeout=30) as stream, path.open("wb") as out:
                 while chunk := stream.read(256 * 1024):
@@ -77,7 +80,13 @@ def download(info, filename, path):
                         raise ValueError("Oversized package")
                     digest.update(chunk)
                     out.write(chunk)
+                    current = min(99, out.tell() * 100 // size)
+                    if progress and current != percent:
+                        percent = current
+                        progress(percent)
             if path.stat().st_size == size and digest.hexdigest() == meta["sha256"]:
+                if progress:
+                    progress(100)
                 return
         except OSError:
             continue
@@ -101,7 +110,7 @@ def launch(exe, *args):
                             env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"))
 
 
-def stage(info):
+def stage(info, progress=None):
     if Path(sys._MEIPASS).resolve() != (ROOT / "_internal").resolve():
         raise ValueError("Unsupported layout")
     arch = "x64" if sys.maxsize > 2**32 else "x86"
@@ -109,7 +118,7 @@ def stage(info):
     temp = Path(tempfile.mkdtemp(prefix=".picker-", dir=ROOT))
     try:
         package = temp / filename
-        download(info, filename, package)
+        download(info, filename, package, progress)
         helper = unpack(package, temp)
         package.unlink()
         if not (temp / "_internal").is_dir():
@@ -135,20 +144,57 @@ def move(source, target):
     source.replace(target)
 
 
-def install(name):
+def restart(target):
+    """Keep the backup until the actual Qt event loop confirms startup."""
+    marker = ROOT / ".started"
+    child = launch(target, "--updated", ROOT.name)
+    try:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if child.poll() is not None:
+                raise RuntimeError("New process exited")
+            if marker.exists():
+                return
+            time.sleep(.1)
+        raise TimeoutError("Startup not acknowledged")
+    except Exception:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        raise
+
+
+def acknowledge(folder):
+    if re.fullmatch(r"\.picker-[a-z0-9_]+", folder):
+        try:
+            (ROOT / folder / ".started").touch()
+        except OSError:
+            pass  # The helper will time out and restore the backup.
+
+
+def install(name, handshake=False):
     """Run from the staged package, outside the installed runtime."""
     if not ROOT.name.startswith(".picker-") or Path(name).name != name or not name.lower().endswith(".exe"):
         return 1
     target = ROOT.parent / name
     backup = ROOT / "backup"
-    backup.mkdir()
+    released = not handshake  # v1.2.0/1 callers already quit.
     runtime = ROOT / "_internal"
     files = [(EXE, target), (runtime, target.parent / "_internal")]
     saved = []
     try:
+        backup.mkdir()
         # Prepare both replacements before moving any installed file.
         shutil.copytree(runtime, ROOT / "new-runtime")
         shutil.copy2(EXE, ROOT / "new-exe")
+        if handshake:
+            (ROOT / ".ready").touch()
+            deadline = time.monotonic() + 120
+            while not (ROOT / ".install").exists():
+                if time.monotonic() > deadline:
+                    return 1
+                time.sleep(.1)
+            released = True
         for src, dest in files:
             old = backup / dest.name
             move(dest, old)
@@ -162,13 +208,15 @@ def install(name):
             child.kill()
             child.wait()
             raise
-        launch(target)
+        restart(target)
     except Exception:
+        if not released:
+            return 1
         for old, dest in reversed(saved):
             if dest.exists():
                 move(dest, ROOT / ("failed-" + dest.name))
             move(old, dest)
-        launch(target)
+        launch(target, "--rollback")
         return 1
     (ROOT / ".complete").touch()
     return 0
@@ -181,13 +229,18 @@ def cleanup():
 
 
 class Updates(QObject):
-    status = pyqtSignal(str)
+    changed = pyqtSignal()
+    progress = pyqtSignal(int)
     completed = pyqtSignal(str, object)
 
     def __init__(self, window, startup):
         super().__init__(window)
         self.window = window
         self.busy = False
+        self.manual_request = False
+        self.message = ""
+        self.percent = -1
+        self.progress.connect(self.on_progress)
         self.failures = 0
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -202,65 +255,117 @@ class Updates(QObject):
                 delay = max(delay, min(DAY, self.stamp.stat().st_mtime + DAY - time.time()))
             self.timer.start(int(delay * 1000))
 
-    def manual(self):
-        self.status.emit("正在检查…")
-        self.check()
+    def show_state(self, message, percent=-1):
+        self.message, self.percent = message, percent
+        self.changed.emit()
 
-    def check(self):
+    def on_progress(self, percent):
+        self.show_state("正在下载" if percent < 100 else "校验通过，正在解压", percent)
+
+    def manual(self):
+        self.check(True)
+
+    def check(self, manual=False):
         if self.busy:
+            if manual:
+                self.manual_request = True
+                self.changed.emit()
             return
+        self.manual_request = manual
         if self.frozen and PUBLIC_KEY and not self.lock.tryLock(0):
-            self.status.emit("暂时无法更新")
+            self.show_state("暂时无法更新，请稍后重试")
             self.timer.start(3600000)
             return
         self.busy = True
+        self.show_state("正在检查更新…")
         threading.Thread(target=self.worker, daemon=True).start()
 
     def worker(self):
         try:
-            if self.frozen and PUBLIC_KEY:
-                cleanup()
             info = latest()
             helper = None
-            result = "已是最新版本"
+            result = "当前是最新版本"
             if version(info["version"]) > version(VERSION):
                 result = "发现新版 " + info["version"]
                 if self.frozen and PUBLIC_KEY:
-                    helper = stage(info)
-            self.completed.emit(result, helper)
+                    cleanup()
+                    helper = stage(info, self.progress.emit)
         except Exception:
-            self.completed.emit("检查失败，重试", None)
+            result, helper = "", None
+        self.completed.emit(result, helper)
 
     def finish(self, result, helper):
-        self.status.emit(result)
+        if helper:
+            self.apply(helper)
+            return
+        if not result:
+            self.failed()
+            return
         self.busy = False
-        if not self.frozen or not PUBLIC_KEY:
-            return
-        if not helper:
+        self.show_state(result)
+        if self.frozen and PUBLIC_KEY:
             self.lock.unlock()
-        if result.startswith("检查失败"):
-            self.timer.start((5, 15, 30, 60)[min(self.failures, 3)] * 60000)
-            self.failures += 1
-            return
+            self.schedule_next()
+
+    def schedule_next(self):
         self.failures = 0
         self.timer.start(DAY * 1000)
         try:
             self.stamp.touch()
         except OSError:
             pass
-        if helper:
-            self.busy = True
-            self.apply(helper)
+
+    def failed(self):
+        self.busy = False
+        message = "检查失败，请检查网络后重试" if self.percent < 0 else "更新失败，已保留当前版本"
+        self.show_state(message)
+        if self.lock.isLocked():
+            self.lock.unlock()
+        if self.frozen and PUBLIC_KEY:
+            self.timer.start((5, 15, 30, 60)[min(self.failures, 3)] * 60000)
+            self.failures += 1
+
+    def in_use(self):
+        dialog = self.window.name_dialog
+        return self.window.animation_running or (dialog is not None and dialog.isVisible())
 
     def apply(self, helper):
-        if self.window.animation_running or (self.window.name_dialog and self.window.name_dialog.isVisible()):
-            QTimer.singleShot(1000, lambda: self.apply(helper))
+        if self.in_use():
+            self.show_state("关闭点名结果后继续更新", 100)
+            QTimer.singleShot(500, lambda: self.apply(helper))
+            return
+        self.show_state("正在准备安装…", 100)
+        try:
+            child = launch(helper, "--install-update", EXE.name, "--handshake")
+        except OSError:
+            self.failed()
+            return
+        self.wait_ready(child, helper.parent, time.monotonic() + 60)
+
+    def wait_ready(self, child, folder, deadline):
+        if child.poll() is not None:
+            self.failed()
+        elif time.monotonic() >= deadline:
+            child.kill()
+            self.failed()
+        elif (folder / ".ready").exists():
+            self.show_state("下载完成，即将重启", 100)
+            QTimer.singleShot(1200, lambda: self.commit_install(child, folder))
+        else:
+            QTimer.singleShot(100, lambda: self.wait_ready(child, folder, deadline))
+
+    def commit_install(self, child, folder):
+        if child.poll() is not None:
+            self.failed()
+            return
+        if self.in_use():
+            self.show_state("关闭点名结果后继续更新", 100)
+            QTimer.singleShot(500, lambda: self.commit_install(child, folder))
             return
         try:
-            launch(helper, "--install-update", EXE.name)
+            (folder / ".install").touch()
         except OSError:
-            self.busy = False
-            self.lock.unlock()
-            self.status.emit("安装失败，重试")
+            self.failed()
             return
+        self.schedule_next()
         self.window.close_program()

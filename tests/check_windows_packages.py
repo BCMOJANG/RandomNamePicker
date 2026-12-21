@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def check_package(source, arch):
@@ -37,6 +38,29 @@ def check_package(source, arch):
             raise RuntimeError("程序未能在 EXE 目录创建默认名单")
         if (folder / "progress.json").exists():
             raise RuntimeError("启动自检意外消耗了点名名额")
+        if source.is_dir():
+            # Run a real helper, including the legacy caller used by v1.2.1.
+            env["NP_RESTART_SMOKE"] = "1"
+            for legacy in (True, False):
+                staged = folder / (".picker-legacy" if legacy else ".picker-checktest")
+                shutil.copytree(source, staged)
+                args = [str(staged / exe.name), "--install-update", exe.name]
+                if not legacy:
+                    args.append("--handshake")
+                with subprocess.Popen(args, cwd=staged, env=env) as helper:
+                    if not legacy:
+                        deadline = time.monotonic() + 60
+                        while not (staged / ".ready").exists():
+                            if helper.poll() is not None or time.monotonic() >= deadline:
+                                helper.kill()
+                                raise RuntimeError("Update helper not ready")
+                            time.sleep(.1)
+                        (staged / ".install").touch()
+                    if helper.wait(timeout=150) or not (staged / ".started").exists():
+                        raise RuntimeError("Restart acknowledgement failed")
+                time.sleep(3)
+                if not (staged / "backup" / exe.name).is_file():
+                    raise RuntimeError("Missing update backup")
         print(f"{arch} {'folder' if source.is_dir() else 'single'} startup OK")
 
 

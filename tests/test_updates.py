@@ -74,9 +74,41 @@ class UpdatesTest(unittest.TestCase):
             child = Mock()
             child.wait.return_value = int(failed)
             with patch.multiple(u, ROOT=temp, EXE=temp / "点名.exe",
-                                launch=Mock(return_value=child)):
+                                launch=Mock(return_value=child), restart=Mock()):
                 self.assertEqual(u.install("点名.exe"), int(failed))
             expected = "old" if failed else "new"
             self.assertEqual((self.root / "点名.exe").read_text(), expected)
             self.assertEqual((self.root / "_internal/test.dll").read_text(), expected)
             self.assertEqual((self.root / "names.txt").read_text(), "keep")
+
+    def test_progress_only_completes_after_checksum(self):
+        data = b"x" * (512 * 1024)
+        meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        info = dict(version="1.2.3", files={"sample": meta})
+        values = []
+        with patch.object(u, "urlopen", side_effect=[io.BytesIO(data), io.BytesIO(data)]):
+            u.download(info, "sample", self.root / "sample", values.append)
+        self.assertEqual(values, [0, 50, 99, 100])
+        values.clear()
+        meta["sha256"] = "bad"
+        with patch.object(u, "urlopen", side_effect=[io.BytesIO(data), io.BytesIO(data)]):
+            with self.assertRaises(ValueError):
+                u.download(info, "sample", self.root / "sample", values.append)
+        self.assertNotIn(100, values)
+
+    def test_real_restart_failure_restores_old_files(self):
+        temp = self.root / ".picker-test"
+        temp.mkdir()
+        for folder, contents in [(self.root, "old"), (temp, "new")]:
+            (folder / "_internal").mkdir()
+            (folder / "_internal/test.dll").write_text(contents)
+            (folder / "picker.exe").write_text(contents)
+        child = Mock()
+        child.wait.return_value = 0
+        child.poll.return_value = 1
+        with patch.multiple(u, ROOT=temp, EXE=temp / "picker.exe",
+                            launch=Mock(return_value=child)):
+            self.assertEqual(u.install("picker.exe"), 1)
+            u.launch.assert_called_with(self.root / "picker.exe", "--rollback")
+        self.assertEqual((self.root / "picker.exe").read_text(), "old")
+        self.assertEqual((self.root / "_internal/test.dll").read_text(), "old")

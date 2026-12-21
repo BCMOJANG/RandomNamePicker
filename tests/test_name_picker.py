@@ -343,6 +343,38 @@ class PickerTests(unittest.TestCase):
             w.on_names_timer()
             self.assertFalse(w.warning)
 
+    def test_manual_check_and_progress_survive_settings_reopen(self):
+        import updater
+        w = self.window()
+        w.updates = updater.Updates(w, False)
+        w.updates.frozen = False
+        dlg = picker.SettingsDialog(w.names_path, w)
+        dlg.show()
+        with patch.object(updater, "latest", return_value={"version": updater.VERSION}):
+            dlg.update_btn.click()
+            for _ in range(100):
+                QTest.qWait(10)
+                if not w.updates.busy:
+                    break
+        self.assertEqual(dlg.update_status.text(), "当前是最新版本")
+        self.assertTrue(dlg.update_bar.isHidden())
+        w.updates.busy = True
+        w.updates.progress.emit(42)
+        self.assertEqual(dlg.update_bar.value(), 42)
+        self.assertFalse(dlg.update_btn.isEnabled())
+        dlg.close()
+        dlg = picker.SettingsDialog(w.names_path, w)
+        dlg.show()
+        self.assertEqual(dlg.update_bar.value(), 42)
+        with patch.object(w, "close_program") as close:
+            child = MagicMock()
+            child.poll.return_value = 1
+            w.updates.wait_ready(child, self.path.parent, 0)
+            close.assert_not_called()
+        self.assertTrue(dlg.update_btn.isEnabled())
+        self.assertIn("已保留", dlg.update_status.text())
+        dlg.close()
+
     def test_default_links_use_project_site(self):
         w = self.window()
         settings = picker.SettingsDialog(w.names_path, w)

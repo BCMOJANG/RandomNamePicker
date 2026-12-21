@@ -31,7 +31,7 @@ from PyQt5.QtGui import QIcon, QFont, QMouseEvent, QFontMetrics
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QDialog, QVBoxLayout,
     QPushButton, QHBoxLayout, QMenu,
-    QCheckBox, QMessageBox, QGraphicsBlurEffect, QComboBox
+    QCheckBox, QMessageBox, QGraphicsBlurEffect, QComboBox, QProgressBar
 )
 
 # 置顶相关常量
@@ -475,15 +475,33 @@ class SettingsDialog(QDialog):
         self.update_btn.setAutoDefault(False)
         updates = getattr(self.parent(), "updates", None)
         self.update_btn.setEnabled(updates is not None)
-        if updates:
-            updates.status.connect(self.update_btn.setText)
-            self.update_btn.clicked.connect(updates.manual)
         footer.addWidget(self.update_btn)
         layout.addLayout(footer)
+        self.update_status = QLabel()
+        self.update_status.setObjectName("hint")
+        self.update_status.hide()
+        self.update_bar = QProgressBar()
+        self.update_bar.setRange(0, 100)
+        self.update_bar.hide()
+        layout.addWidget(self.update_status)
+        layout.addWidget(self.update_bar)
+        if updates:
+            updates.changed.connect(self.refresh_update)
+            self.update_btn.clicked.connect(updates.manual)
+            self.refresh_update()
         self.close_btn = QPushButton("关闭")
         self.close_btn.setDefault(True)
         self.close_btn.clicked.connect(self.accept)
         layout.addWidget(self.close_btn, alignment=Qt.AlignRight)
+
+    def refresh_update(self):
+        updates = self.parent().updates
+        visible = updates.manual_request
+        self.update_btn.setEnabled(not (visible and updates.busy))
+        self.update_status.setText(updates.message)
+        self.update_status.setVisible(visible)
+        self.update_bar.setVisible(visible and updates.percent >= 0)
+        self.update_bar.setValue(updates.percent)
 
     def add_divider(self):
         line = QWidget()
@@ -1200,8 +1218,8 @@ class FloatingWindow(QWidget):
 # ------------------------------ 程序入口 ------------------------------
 if __name__ == "__main__":
     import updater
-    if len(sys.argv) == 3 and sys.argv[1] == "--install-update":
-        sys.exit(updater.install(sys.argv[2]))
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "--install-update":
+        sys.exit(updater.install(sys.argv[2], "--handshake" in sys.argv))
     if sys.stderr is None:
         logger.addHandler(logging.NullHandler())
     # 高 DPI 属性必须在创建 QApplication 之前设置，否则 Qt 直接忽略
@@ -1218,4 +1236,11 @@ if __name__ == "__main__":
         QTimer.singleShot(500, lambda: app.exit(0 if window.isVisible() else 1))
     else:
         window.updates = updater.Updates(window, "--autostart" in sys.argv)
+        if len(sys.argv) == 3 and sys.argv[1] == "--updated":
+            QTimer.singleShot(1000, lambda: updater.acknowledge(sys.argv[2]) if window.isVisible() else None)
+        if os.environ.get("NP_RESTART_SMOKE") == "1" and ("--updated" in sys.argv or "--rollback" in sys.argv):
+            QTimer.singleShot(2200, app.quit)
+        if "--rollback" in sys.argv:
+            window.updates.manual_request = True
+            window.updates.show_state("更新失败，已恢复上一版本")
     sys.exit(app.exec_())
