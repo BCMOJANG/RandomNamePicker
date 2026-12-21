@@ -310,6 +310,20 @@ def file_stamp(path):
         return None
 
 
+LEGACY_NAMES = ["小明", "李华", "张四", "小五"]
+DEFAULT_NAMES = LEGACY_NAMES + ["陈晨", "林雨桐", "王浩", "赵欣", "周子轩", "孙悦"]
+
+
+def is_sample_roster(path):
+    # 只识别程序生成的原始内容，保留修改过的空行、备注等。
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            content = f.read(256)
+    except (OSError, UnicodeError):
+        return False
+    return any(content == "\n".join(names) for names in (LEGACY_NAMES, DEFAULT_NAMES))
+
+
 def create_names_file(file_path, names):
     """仅在文件缺失时创建，避免覆盖编辑器刚保存的版本。"""
     try:
@@ -330,7 +344,7 @@ def read_names_from_file(file_path, create_default=True):
         if not create_default:
             return None
         try:
-            create_names_file(file_path, ["小明", "李华", "张四", "小五"])
+            create_names_file(file_path, DEFAULT_NAMES)
         except OSError as e:
             logger.warning("创建名单失败: %s", e)
             return None
@@ -834,8 +848,6 @@ class NameDialog(QDialog):
         font.setBold(True)
         self.name_label.setFont(font)
         
-        # 移动到屏幕中心
-        self.move_center()
 
     def update_content(self, new_name):
         self.name_label.setText(new_name)
@@ -1009,7 +1021,6 @@ class FloatingWindow(QWidget):
         if message == self.warning:
             return
         self.warning = message
-        self.label.setText("点名 !" if message else "点名")
         tooltip = escape(message).replace("\n", "<br>")
         self.setToolTip(f"<qt>{tooltip}</qt>" if message else "")
         self.warning_changed.emit(message)
@@ -1129,6 +1140,8 @@ class FloatingWindow(QWidget):
         self.blur_effect.setBlurRadius(self.blur_max)  # 初始模糊半径（加重）
         self.name_dialog.name_label.setGraphicsEffect(self.blur_effect)
         
+        if not self.name_dialog.isVisible():
+            self.name_dialog.move_center()
         self.name_dialog.show()
         self.animation_timer.start(30)  # 初始速度 30ms
 
@@ -1172,7 +1185,6 @@ class FloatingWindow(QWidget):
         if not self.name_dialog.isVisible():
             return
         self.name_dialog.update_content(self.get_next_name())
-        self.name_dialog.move_center()
 
     def show_context_menu(self, pos):
         """显示右键菜单（设置 / 退出）"""
@@ -1217,6 +1229,8 @@ class FloatingWindow(QWidget):
 
 # ------------------------------ 程序入口 ------------------------------
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--check-sample-roster"]:
+        sys.exit(0 if is_sample_roster(os.path.join(app_dir(), "names.txt")) else 1)
     import updater
     if len(sys.argv) in (3, 4) and sys.argv[1] == "--install-update":
         sys.exit(updater.install(sys.argv[2], "--handshake" in sys.argv))

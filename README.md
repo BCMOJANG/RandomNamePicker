@@ -21,14 +21,14 @@
 | 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.1/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.1/RandomNamePicker-x64-folder.zip) |
 | 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.1/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.1/RandomNamePicker-x86-folder.zip) |
 
-官网默认下载安装程序。双击安装后可以删除安装包，从开始菜单打开「随机点名」。首次安装默认勾选开机自启动，之后可在设置里关闭。安装目录为 `%LOCALAPPDATA%\Programs\RandomNamePicker`。旧版用户请先退出旧程序，再将原有的 names.txt、config.json 和 progress.json 复制到安装目录。卸载保留这些文件。
+官网默认下载安装程序。双击安装后可以删除安装包，从开始菜单打开「随机点名」。首次安装默认勾选开机自启动，之后可在设置里关闭。安装目录为 `%LOCALAPPDATA%\Programs\RandomNamePicker`。旧版用户请先退出旧程序，再将原有的 names.txt、config.json 和 progress.json 复制到安装目录。新版首次创建 10 人示例名单。新版卸载时自动清理原始示例名单（含旧版 4 人名单），自定义名单可选择保留，默认保留。配置和本轮进度随程序清理。
 
 ## 特性
 
 - **悬浮球**：无边框、置顶、半透明，可拖动；单击即抽人，右键出菜单
 - **跨轮防重复**。每个非空行每轮抽取一次。只要有两个不同的姓名，新一轮的第一人就会避开上一轮的最后一人，重启后也生效。
 - **自动续点**。每次点名结束后保存本轮已点记录。重启时会根据最新名单扣除已点名额，再随机排列剩余名额。
-- **名单检查**。发现重名、空名单、文件丢失或读取失败时，悬浮球显示「点名 !」。悬停或右键进入「设置」查看详情。改好并保存后提示自动消失。
+- **名单检查**。发现重名、空名单、文件丢失或读取失败时，悬浮球仍显示「点名」。悬停或右键进入「设置」查看详情。改好并保存后提示自动消失。
 - **点名动画**在约 670 ms 内滚动 10 帧。**只有最终姓名显示后才计入本轮**。提前关窗会取消本次点名，同一次运行中名单不变时下次仍会抽到同一个人。
 - **稳定的结果框**：按整份名单里**最长的名字**预置一次框尺寸，滚动期间不再改窗口大小 —— 既不跳也不卡；短名字有"至少 4 个字"的最小宽度
 - **名单热更新**会在点名前及空闲时每 1.5 秒检查一次。暂时删掉某行或清空名单再恢复，已点过的名额仍会保留到本轮结束。

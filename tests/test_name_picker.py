@@ -47,6 +47,18 @@ class PickerTests(unittest.TestCase):
     def write(self, names):
         self.path.write_text("\n".join(names), encoding="utf-8")
 
+    def test_sample_roster(self):
+        self.path.unlink()
+        names = picker.read_names_from_file(self.path)
+        self.assertEqual(len(set(names)), 10)
+        self.assertTrue(picker.is_sample_roster(self.path))
+        self.write(["小明", "李华", "张四", "小五"])
+        self.assertTrue(picker.is_sample_roster(self.path))
+        self.write(names + ["自定义"])
+        self.assertFalse(picker.is_sample_roster(self.path))
+        self.path.write_bytes(b"\xff")
+        self.assertFalse(picker.is_sample_roster(self.path))
+
     def window(self):
         window = picker.FloatingWindow()
         self.addCleanup(self.dispose, window)
@@ -57,6 +69,23 @@ class PickerTests(unittest.TestCase):
         window.close()
         window.deleteLater()
         self.app.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    def test_result_position_until_closed(self):
+        w = self.window()
+        w.show_random_name()
+        dialog = w.name_dialog
+        center = QApplication.primaryScreen().availableGeometry().center()
+        self.assertEqual(dialog.geometry().center(), center)
+        dialog.move(42, 53)
+        dragged = dialog.pos()
+        w.stop_animation()
+        self.assertEqual(dialog.pos(), dragged)
+        w.show_random_name()
+        w.stop_animation()
+        self.assertEqual(dialog.pos(), dragged)
+        dialog.close()
+        w.show_random_name()
+        self.assertEqual(dialog.geometry().center(), center)
 
     def test_ball_background_and_icon(self):
         w = self.window()
@@ -154,7 +183,8 @@ class PickerTests(unittest.TestCase):
         w = self.window()
         dlg = picker.SettingsDialog(w.names_path, w)
         self.assertIn("甲（2 次）", dlg.warning_label.text())
-        self.assertIn("!", w.label.text())
+        self.assertEqual(w.label.text(), "点名")
+        self.assertTrue(w.toolTip())
         self.assertEqual(w.names, ["甲", "甲", "乙"])
         self.write(["  ", "\t"])
         w.on_names_timer()
