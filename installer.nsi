@@ -21,6 +21,7 @@ BrandingText " "
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 Var Choice
+Var DesktopChoice
 Var RemoveRoster
 Var Logo
 Var Heading
@@ -79,6 +80,15 @@ Section "开机自启动" startup
   WriteRegStr HKCU "${RUN}" "RandomNameCaller" '"$INSTDIR\随机点名.exe" --autostart'
 SectionEnd
 
+Section /o "创建桌面快捷方式" desktopShortcut
+  IfFileExists "$DESKTOP\随机点名.lnk" done
+  ClearErrors
+  CreateShortcut "$DESKTOP\随机点名.lnk" "$INSTDIR\随机点名.exe"
+  IfErrors done
+  WriteRegStr HKCU "${UNINSTALL}" "DesktopShortcut" "$DESKTOP\随机点名.lnk"
+  done:
+SectionEnd
+
 Function .onInit
 !if "${ARCH}" == "x64"
   ${IfNot} ${RunningX64}
@@ -100,10 +110,15 @@ Function SetupPage
   ${NSD_CreateLabel} 8u 79u 282u 27u "$INSTDIR"
   Pop $0
   SetCtlColors $0 536581 FFFFFF
-  ${NSD_CreateCheckbox} 8u 112u 280u 18u "登录 Windows 时自动启动"
+  ${NSD_CreateCheckbox} 8u 109u 146u 18u "登录 Windows 时自动启动"
   Pop $Choice
   ${If} ${SectionIsSelected} ${startup}
     ${NSD_Check} $Choice
+  ${EndIf}
+  ${NSD_CreateCheckbox} 160u 109u 130u 18u "创建桌面快捷方式"
+  Pop $DesktopChoice
+  ${If} ${SectionIsSelected} ${desktopShortcut}
+    ${NSD_Check} $DesktopChoice
   ${EndIf}
   nsDialogs::Show
 FunctionEnd
@@ -111,6 +126,8 @@ FunctionEnd
 Function SetupLeave
   ${NSD_GetState} $Choice $0
   SectionSetFlags ${startup} $0
+  ${NSD_GetState} $DesktopChoice $0
+  SectionSetFlags ${desktopShortcut} $0
 FunctionEnd
 
 Function un.CheckRoster
@@ -174,6 +191,9 @@ Section "Uninstall"
   ReadRegStr $0 HKCU "${RUN}" "RandomNameCaller"
   StrCmp $0 '"$INSTDIR\随机点名.exe" --autostart' 0 +2
   DeleteRegValue HKCU "${RUN}" "RandomNameCaller"
+  ReadRegStr $0 HKCU "${UNINSTALL}" "DesktopShortcut"
+  StrCmp $0 "$DESKTOP\随机点名.lnk" 0 +2
+  Delete "$DESKTOP\随机点名.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
   Delete "$SMPROGRAMS\随机点名.lnk"
   RMDir /r "$INSTDIR\_internal"
