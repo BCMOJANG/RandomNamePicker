@@ -30,6 +30,7 @@ class UpdatesTest(unittest.TestCase):
         with patch.object(u, "read", side_effect=[data, self.key.sign(data)]) as read:
             self.assertEqual(u.latest()["version"], "2.0.0")
             self.assertEqual(read.call_args_list[0].args[0], u.SITE + "update.json")
+            self.assertEqual(read.call_args_list[1].args[0], u.SITE + "update.json.sig")
 
     def test_fallback_requires_valid_signature(self):
         data = b'{"version":"2.0.0"}'
@@ -51,9 +52,56 @@ class UpdatesTest(unittest.TestCase):
         with patch.object(u, "urlopen", side_effect=[io.BytesIO(b"bad"), io.BytesIO(b"abc")]):
             u.download(info, "sample", path)
             self.assertEqual(path.read_bytes(), b"abc")
-        with patch.object(u, "urlopen", side_effect=[io.BytesIO(b"bad"), io.BytesIO(b"bad")]):
+        with patch.object(u, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(b"bad")):
             with self.assertRaises(ValueError):
                 u.download(info, "sample", path)
+
+    def test_proxy_order_and_official_fallback(self):
+        name = "RandomNamePicker-x64-folder.zip"
+        meta = dict(size=3, sha256=hashlib.sha256(b"abc").hexdigest())
+        info = dict(version="1.2.5", files={name: meta})
+        release = f"https://github.com/{u.REPO}/releases/download/v1.2.5/{name}"
+        responses = [TimeoutError(), io.BytesIO(b"oversized"), io.BytesIO(b"a"), io.BytesIO(b"abc")]
+        path = self.root / name
+        with patch.object(u, "urlopen", side_effect=responses) as fetch:
+            u.download(info, name, path)
+        self.assertEqual(path.read_bytes(), b"abc")
+        urls = [call.args[0] for call in fetch.call_args_list]
+        self.assertEqual(urls[0], "https://gh-proxy.com/" + release)
+        self.assertEqual(urls[:-2], [prefix + release for prefix in u.PACKAGE_PROXIES])
+        self.assertEqual(urls[-2:], [u.SITE + "downloads/v1.2.5/" + name, release])
+
+    def test_probe_limits_reads_and_rejects_html(self):
+        sample = b"PK\x03\x04" + bytes(u.PROBE_BYTES - 4)
+        for data in (sample, b"<html>" + sample, sample[:8]):
+            response = io.BytesIO(data)
+            response.status = 200
+            with patch.object(response, "read", wraps=response.read) as read, \
+                    patch.object(u, "urlopen", return_value=response) as fetch:
+                rate = u.probe_speed("https://example.org/package.zip", len(sample) * 2)
+                self.assertEqual(rate > 0, data == sample)
+                read.assert_called_once_with(u.PROBE_BYTES)
+                self.assertEqual(fetch.call_args.args[0].get_header("Range"),
+                                 f"bytes=0-{u.PROBE_BYTES - 1}")
+
+    def test_ranked_mirrors_and_verified_download(self):
+        data = b"Z" * (u.PROBE_BYTES + 1)
+        meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        info = dict(version="1.2.5", files={"sample": meta})
+        sources = list(u.package_sources("1.2.5", "sample"))
+        speeds = {sources[0][0]: 10, sources[1][0]: 20}
+        with patch.object(u, "probe_speed", return_value=10):
+            self.assertEqual(u.ranked_sources("1.2.5", "sample", len(data)), sources)
+        with patch.object(u, "probe_speed", side_effect=lambda url, size: speeds[url]), \
+                patch.object(u, "urlopen", side_effect=[io.BytesIO(b"x" * len(data)),
+                                                       io.BytesIO(data)]) as fetch:
+            u.download(info, "sample", self.root / "sample")
+            self.assertEqual([c.args[0] for c in fetch.call_args_list],
+                             [sources[1][0], sources[0][0]])
+            self.assertEqual((self.root / "sample").read_bytes(), data)
+        with patch.object(u, "probe_speed", side_effect=TimeoutError):
+            ranked = u.ranked_sources("1.2.5", "sample", len(data))
+            self.assertEqual(ranked, sources[-2:] + sources[:-2])
 
     def test_archive_traversal(self):
         path = self.root / "test.zip"
@@ -108,6 +156,8 @@ class UpdatesTest(unittest.TestCase):
         self.assertTrue((folder / "backup").exists())
 
     def test_progress_only_completes_after_checksum(self):
+        self.enterContext(patch.object(u, "ranked_sources",
+                                      return_value=list(u.package_sources("1.2.3", "sample"))))
         data = b"x" * (512 * 1024)
         meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
         info = dict(version="1.2.3", files={"sample": meta})
@@ -122,11 +172,11 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual(u.format_size(2.5 * 1024**2), "2.5 MB")
         values.clear()
         meta["sha256"] = "bad"
-        with patch.object(u, "urlopen", side_effect=[io.BytesIO(data), io.BytesIO(data)]):
+        with patch.object(u, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(data)):
             with self.assertRaises(ValueError):
                 u.download(info, "sample", self.root / "sample", record)
         self.assertNotIn(100, [v[0] for v in values])
-        self.assertEqual(values.count((0, 0, len(data), 0.0)), 2)
+        self.assertEqual(values.count((0, 0, len(data), 0.0)), len(u.PACKAGE_PROXIES) + 2)
 
     def test_real_restart_failure_restores_old_files(self):
         temp = self.root / ".picker-test"

@@ -1,8 +1,10 @@
 """Local schedule. Only signed release metadata can authorize installation."""
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
 import random
 import re
 import shutil
@@ -11,7 +13,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from PyQt5.QtCore import QLockFile, QObject, QTimer, pyqtSignal
@@ -20,9 +22,16 @@ from build_info import PUBLIC_KEY, VERSION
 SITE = "https://bcmojang.github.io/RandomNamePicker/"
 REPO = "BCMOJANG/RandomNamePicker"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
+# Only public Release ZIPs go through these proxies. Keep latest() independent.
+PACKAGE_PROXIES = (
+    "https://gh-proxy.com/",
+    "https://v6.gh-proxy.org/",
+)
 EXE = Path(sys.executable)
 ROOT = EXE.parent
 DAY = 86400
+PROBE_BYTES = 128 * 1024
+PROBE_SECONDS = 4
 
 
 def version(value):
@@ -70,23 +79,79 @@ def format_size(count):
     return f"{count:.0f} B"
 
 
+def package_sources(version_tag, filename):
+    suffix = f"v{version_tag}/{filename}"
+    release = f"https://github.com/{REPO}/releases/download/{suffix}"
+    for proxy in PACKAGE_PROXIES:
+        yield proxy + release, 8
+    yield SITE + "downloads/" + suffix, 30
+    yield release, 30
+
+
+def probe_speed(url, size):
+    """Measure a small ZIP prefix, including connection setup time."""
+    request = Request(url, headers={"Range": f"bytes=0-{PROBE_BYTES - 1}"})
+    started = time.monotonic()
+    with urlopen(request, timeout=PROBE_SECONDS) as response:
+        if response.status == 206:
+            if response.headers.get("Content-Range") != f"bytes 0-{PROBE_BYTES - 1}/{size}":
+                return 0
+        elif response.status != 200:
+            return 0
+        sample = response.read(PROBE_BYTES)
+    if len(sample) != PROBE_BYTES or not sample.startswith(b"PK\x03\x04"):
+        return 0
+    return len(sample) / max(time.monotonic() - started, .001)
+
+
+def ranked_sources(version_tag, filename, size):
+    sources = list(package_sources(version_tag, filename))
+    if size <= PROBE_BYTES:
+        return sources
+    proxies, official = sources[:-2], sources[-2:]
+    results = Queue()
+
+    def measure(url):
+        try:
+            speed = probe_speed(url, size)
+        except (OSError, HTTPException, ValueError):
+            speed = 0
+        results.put((url, speed))
+
+    # One shared deadline. A slow DNS lookup must not block the download.
+    deadline = time.monotonic() + PROBE_SECONDS
+    for url, _ in proxies:
+        threading.Thread(target=measure, args=(url,), daemon=True).start()
+    speeds = {}
+    for _ in proxies:
+        try:
+            url, speed = results.get(timeout=max(0, deadline - time.monotonic()))
+        except Empty:
+            break
+        speeds[url] = speed
+    # Stable sorting gives gh-proxy.com priority on ties. Some mirrors reject
+    # Range requests but work for whole files, so keep them as a last resort.
+    ranked = sorted(proxies, key=lambda source: -speeds.get(source[0], 0))
+    good = [source for source in ranked if speeds.get(source[0])]
+    return good + official + ranked[len(good):]
+
+
 def download(info, filename, path, progress=None):
     meta = info["files"][filename]
     size = meta["size"]
     if not 0 < size <= 256 * 1024**2:
         raise ValueError("Invalid package size")
-    suffix = f'v{info["version"]}/{filename}'
-    for base in (SITE + "downloads/", f"https://github.com/{REPO}/releases/download/"):
+    for url, timeout in ranked_sources(info["version"], filename, size):
         digest = hashlib.sha256()
         speed = 0.0
         if progress:
             progress(0, 0, size, speed)
         try:
-            with urlopen(base + suffix, timeout=30) as stream, path.open("wb") as out:
+            with urlopen(url, timeout=timeout) as stream, path.open("wb") as out:
                 last_time, last_size = time.monotonic(), 0
                 while chunk := stream.read(64 * 1024):
                     if out.tell() + len(chunk) > size:
-                        raise ValueError("Oversized package")
+                        raise HTTPException("Response exceeds signed package size")
                     digest.update(chunk)
                     out.write(chunk)
                     received = out.tell()
@@ -101,7 +166,7 @@ def download(info, filename, path, progress=None):
                 if progress:
                     progress(100, size, size, speed)
                 return
-        except OSError:
+        except (OSError, HTTPException):
             continue
     raise ValueError("Download or checksum failed")
 
@@ -275,6 +340,7 @@ def cleanup(current=None):
 
 class Updates(QObject):
     changed = pyqtSignal()
+    testing_sources = pyqtSignal()
     progress = pyqtSignal(int, int, int, float)
     completed = pyqtSignal(str, object)
 
@@ -286,6 +352,7 @@ class Updates(QObject):
         self.message = ""
         self.percent = -1
         self.progress.connect(self.on_progress)
+        self.testing_sources.connect(self.on_testing_sources)
         self.failures = 0
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -305,11 +372,14 @@ class Updates(QObject):
         self.message, self.percent = message, percent
         self.changed.emit()
 
+    def on_testing_sources(self):
+        self.show_state("正在测速，选择下载源…")
+
     def on_progress(self, percent, received, total, speed):
         if percent == 100:
             self.show_state("校验通过，正在解压", percent)
             return
-        rate = f"{format_size(speed)}/s" if speed else "测速中…"
+        rate = f"{format_size(speed)}/s" if speed else "连接中…"
         self.show_state(f"正在下载  {format_size(received)} / {format_size(total)}  ·  {rate}", percent)
 
     def manual(self):
@@ -338,6 +408,7 @@ class Updates(QObject):
             if version(info["version"]) > version(VERSION):
                 result = "发现新版 " + info["version"]
                 if self.frozen and PUBLIC_KEY:
+                    self.testing_sources.emit()
                     helper = stage(info, self.progress.emit)
         except Exception:
             result, helper = "", None
