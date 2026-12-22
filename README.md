@@ -12,14 +12,14 @@
 
 ---
 
-## 下载 v1.2.5
+## 下载 v1.2.6
 
-[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.2.5) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.5/SHA256SUMS.txt)
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.2.6) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/SHA256SUMS.txt)
 
 | Windows 系统类型 | 安装版，双击安装 | 文件夹版，完整解压后运行 |
 |---|---|---|
-| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.5/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.5/RandomNamePicker-x64-folder.zip) |
-| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.5/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.5/RandomNamePicker-x86-folder.zip) |
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x86-folder.zip) |
 
 官网默认下载安装程序。双击安装后可以删除安装包，从开始菜单打开「随机点名」。如需桌面图标，请在安装时勾选「创建桌面快捷方式」，此项默认不勾选。首次安装默认勾选开机自启动，之后可在设置里关闭。安装目录为 `%LOCALAPPDATA%\Programs\RandomNamePicker`。旧版用户请先退出旧程序，再将原有的 names.txt、config.json 和 progress.json 复制到安装目录。新版首次创建 10 人示例名单。新版卸载时自动清理原始示例名单（含旧版 4 人名单），自定义名单可选择保留，默认保留。配置和本轮进度随程序清理。
 
@@ -96,7 +96,7 @@ python name_picker.py
 右键悬浮球 → **设置**：
 
 - **点名名单** 显示当前名单已点名额和总数。点击「编辑名单」打开 `names.txt`，保存后进度自动更新。
-- **检查更新** 显示当前版本状态和下载百分比。校验完成后，程序会等待点名结果窗关闭，再自动安装并重启。如果新版未能正常启动，更新助手会尝试恢复旧版。
+- **检查更新** 显示版本状态、下载百分比、文件大小和速度。发现新版后，程序会并行测速 `gh-proxy.com` 和 `v6.gh-proxy.org`，优先从较快的代理下载公开更新包，两者均不可用时尝试官方源。代理仅用于测速和下载文件，版本信息、签名和 SHA-256 均从项目官网或 GitHub Releases 获取。校验完成后，程序会等待点名结果窗关闭，再自动安装并重启。如果新版未能正常启动，更新助手会尝试恢复旧版。
 - **界面缩放** —— 自动 / 75% / 100% / 125% / 150% / 200% / 250% / 300%，选中即刻生效并写入 `config.json`
 - **开机自启动**会检查注册的启动命令是否指向当前程序。移动程序后，重新勾选即可更新路径。
 - **关于** —— 项目主页、下载新版和反馈问题
