@@ -1,22 +1,22 @@
 {
-  "version": "1.2.7",
+  "version": "1.2.8",
   "release_date": "2026-12-22",
   "files": {
     "RandomNamePicker-x64-folder.zip": {
-      "size": 41869910,
-      "sha256": "eaed2bdc934c9adb10531c29a7b01226dbf103e12d3cf5fdadd32bfd681fb762"
+      "size": 41965334,
+      "sha256": "899da07e764c89357ff8961638d31d233e00afb51ad268f398011a3ffd4e8cf3"
     },
     "RandomNamePicker-x64-setup.exe": {
-      "size": 42088397,
-      "sha256": "d562ef894ba2467d0e60c207c1dd894f4d9a8e3d0202ef9d795686c809939b4c"
+      "size": 42183703,
+      "sha256": "5a8da4346e40812e237cef53f31d4ea960bfa7091749299a51e53b551b14404c"
     },
     "RandomNamePicker-x86-folder.zip": {
-      "size": 34173180,
-      "sha256": "856e6f393fa8857c3e689c67cfd549aa1953b1ce3e4b4037dd6e5303f9677ed2"
+      "size": 34267314,
+      "sha256": "0e4da84932e373b86e30f9dbde04526b1bba297c57bbd73c21b83ff657fd250f"
     },
     "RandomNamePicker-x86-setup.exe": {
-      "size": 34438481,
-      "sha256": "126bd7c8af7c5c4a41d72848cc892017e373264bc8cac62a8cf68019b8b79e37"
+      "size": 34533940,
+      "sha256": "5ece51747677b8b2492a6d677df3ca378d07bb74f8172a360dfb699474acb1f5"
     }
   }
 }
