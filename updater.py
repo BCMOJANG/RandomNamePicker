@@ -136,7 +136,7 @@ def ranked_sources(version_tag, filename, size):
     return good + official + ranked[len(good):]
 
 
-def download(info, filename, path, progress=None):
+def download(info, filename, out, progress=None):
     meta = info["files"][filename]
     size = meta["size"]
     if not 0 < size <= 256 * 1024**2:
@@ -147,7 +147,9 @@ def download(info, filename, path, progress=None):
         if progress:
             progress(0, 0, size, speed)
         try:
-            with urlopen(url, timeout=timeout) as stream, path.open("wb") as out:
+            out.seek(0)
+            out.truncate()
+            with urlopen(url, timeout=timeout) as stream:
                 last_time, last_size = time.monotonic(), 0
                 while chunk := stream.read(64 * 1024):
                     if out.tell() + len(chunk) > size:
@@ -162,7 +164,8 @@ def download(info, filename, path, progress=None):
                             speed = (received - last_size) / elapsed
                         progress(min(99, received * 100 // size), received, size, speed)
                         last_time, last_size = now, received
-            if path.stat().st_size == size and digest.hexdigest() == meta["sha256"]:
+            if out.tell() == size and digest.hexdigest() == meta["sha256"]:
+                out.seek(0)
                 if progress:
                     progress(100, size, size, speed)
                 return
@@ -193,12 +196,14 @@ def stage(info, progress=None):
         raise ValueError("Unsupported layout")
     arch = "x64" if sys.maxsize > 2**32 else "x86"
     filename = f"RandomNamePicker-{arch}-folder.zip"
-    temp = Path(tempfile.mkdtemp(prefix=".picker-", dir=ROOT))
+    temp = None
     try:
-        package = temp / filename
-        download(info, filename, package, progress)
-        helper = unpack(package, temp)
-        package.unlink()
+        # Windows deletes the temporary file when the process closes its last
+        # handle, even if the daemon thread never reaches a finally block.
+        with tempfile.TemporaryFile() as package:
+            download(info, filename, package, progress)
+            temp = Path(tempfile.mkdtemp(prefix=".picker-", dir=ROOT))
+            helper = unpack(package, temp)
         if not (temp / "_internal").is_dir():
             raise ValueError("Incomplete package")
         with helper.open("rb") as f:
@@ -208,7 +213,8 @@ def stage(info, progress=None):
                 raise ValueError("Wrong architecture")
         return helper
     except Exception:
-        shutil.rmtree(temp, ignore_errors=True)
+        if temp is not None:
+            shutil.rmtree(temp, ignore_errors=True)
         raise
 
 
@@ -301,6 +307,36 @@ def install(name, handshake=False):
     return 0
 
 
+def cleanup_interrupted_downloads():
+    """Older versions downloaded into a staging folder before verification."""
+    lock = QLockFile(str(ROOT / ".picker-update.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock(0):
+        return
+    try:
+        for folder in ROOT.glob(".picker-????????"):
+            if not re.fullmatch(r"\.picker-[a-z0-9_]{8}", folder.name):
+                continue
+            try:
+                if not folder.is_dir() or folder.resolve() != ROOT.resolve() / folder.name:
+                    continue
+                files = list(folder.iterdir())
+                if len(files) == 1:
+                    package = files[0]
+                    if (package.name not in ("RandomNamePicker-x64-folder.zip",
+                                             "RandomNamePicker-x86-folder.zip")
+                            or package.is_symlink() or not package.is_file()):
+                        continue
+                    package.unlink()
+                elif files:
+                    continue
+                folder.rmdir()
+            except OSError:
+                continue  # Locked or changed. Retry on a later startup.
+    finally:
+        lock.unlock()
+
+
 def cleanup(current=None):
     """Only the installed app can remove the helper after startup commits."""
     if current:
@@ -308,6 +344,7 @@ def cleanup(current=None):
             return
         folders = [ROOT / current]
     else:
+        cleanup_interrupted_downloads()
         folders = [p.parent for p in ROOT.glob(".picker-*/.complete")
                    if re.fullmatch(r"\.picker-[a-z0-9_]+", p.parent.name)]
     for folder in folders:

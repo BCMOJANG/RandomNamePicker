@@ -1,5 +1,7 @@
 import hashlib
 import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,12 +48,12 @@ class UpdatesTest(unittest.TestCase):
                         u.latest()
 
     def test_corrupt_mirror(self):
-        path = self.root / "sample"
+        path = io.BytesIO()
         info = dict(version="1.2.3", files={"sample": dict(
             size=3, sha256=hashlib.sha256(b"abc").hexdigest())})
         with patch.object(u, "urlopen", side_effect=[io.BytesIO(b"bad"), io.BytesIO(b"abc")]):
             u.download(info, "sample", path)
-            self.assertEqual(path.read_bytes(), b"abc")
+            self.assertEqual(path.getvalue(), b"abc")
         with patch.object(u, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(b"bad")):
             with self.assertRaises(ValueError):
                 u.download(info, "sample", path)
@@ -62,10 +64,10 @@ class UpdatesTest(unittest.TestCase):
         info = dict(version="1.2.5", files={name: meta})
         release = f"https://github.com/{u.REPO}/releases/download/v1.2.5/{name}"
         responses = [TimeoutError(), io.BytesIO(b"oversized"), io.BytesIO(b"a"), io.BytesIO(b"abc")]
-        path = self.root / name
+        path = io.BytesIO()
         with patch.object(u, "urlopen", side_effect=responses) as fetch:
             u.download(info, name, path)
-        self.assertEqual(path.read_bytes(), b"abc")
+        self.assertEqual(path.getvalue(), b"abc")
         urls = [call.args[0] for call in fetch.call_args_list]
         self.assertEqual(urls[0], "https://gh-proxy.com/" + release)
         self.assertEqual(urls[:-2], [prefix + release for prefix in u.PACKAGE_PROXIES])
@@ -95,13 +97,78 @@ class UpdatesTest(unittest.TestCase):
         with patch.object(u, "probe_speed", side_effect=lambda url, size: speeds[url]), \
                 patch.object(u, "urlopen", side_effect=[io.BytesIO(b"x" * len(data)),
                                                        io.BytesIO(data)]) as fetch:
-            u.download(info, "sample", self.root / "sample")
+            out = io.BytesIO()
+            u.download(info, "sample", out)
             self.assertEqual([c.args[0] for c in fetch.call_args_list],
                              [sources[1][0], sources[0][0]])
-            self.assertEqual((self.root / "sample").read_bytes(), data)
+            self.assertEqual(out.getvalue(), data)
         with patch.object(u, "probe_speed", side_effect=TimeoutError):
             ranked = u.ranked_sources("1.2.5", "sample", len(data))
             self.assertEqual(ranked, sources[-2:] + sources[:-2])
+
+    def test_interrupted_download_cleanup_respects_lock_and_other_files(self):
+        partial = self.root / ".picker-o6d_jgut"
+        partial.mkdir()
+        name = "RandomNamePicker-x64-folder.zip"
+        (partial / name).write_bytes(b"partial")
+        protected = self.root / ".picker-njwjzcad"
+        protected.mkdir()
+        (protected / name).touch()
+        (protected / "backup").mkdir()
+        custom = self.root / ".picker-lun62tn0"
+        custom.mkdir()
+        (custom / "names.txt").touch()
+        with patch.object(u, "ROOT", self.root):
+            lock = u.QLockFile(str(self.root / ".picker-update.lock"))
+            self.assertTrue(lock.tryLock(0))
+            try:
+                u.cleanup_interrupted_downloads()
+                self.assertTrue((partial / name).exists())
+            finally:
+                lock.unlock()
+            u.cleanup()
+        self.assertFalse(partial.exists())
+        self.assertTrue((protected / name).exists())
+        self.assertTrue((protected / "backup").is_dir())
+        self.assertTrue((custom / "names.txt").exists())
+
+    def test_abrupt_exit_during_download_leaves_no_files(self):
+        script = """
+import os, sys, tempfile, updater
+from pathlib import Path
+updater.ROOT = Path(sys.argv[1])
+sys._MEIPASS = str(updater.ROOT / "_internal")
+tempfile.tempdir = str(updater.ROOT)
+def interrupt(info, name, out, progress):
+    out.write(b"unfinished")
+    out.flush()
+    os._exit(23)
+updater.download = interrupt
+updater.stage({})
+"""
+        result = subprocess.run([sys.executable, "-c", script, str(self.root)],
+                                cwd=Path(u.__file__).parent, timeout=30)
+        self.assertEqual(result.returncode, 23)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_stage_verified_zip_from_temporary_handle(self):
+        package = io.BytesIO()
+        exe = bytearray(70)
+        exe[60:64] = (64).to_bytes(4, "little")
+        exe[64:] = b"PE\0\0" + (b"\x64\x86" if sys.maxsize > 2**32 else b"\x4c\x01")
+        with ZipFile(package, "w") as archive:
+            archive.writestr("随机点名_onedir.exe", exe)
+            archive.writestr("_internal/test.dll", b"test")
+        data = package.getvalue()
+        arch = "x64" if sys.maxsize > 2**32 else "x86"
+        name = f"RandomNamePicker-{arch}-folder.zip"
+        meta = dict(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        with patch.object(u, "ROOT", self.root), \
+                patch.object(sys, "_MEIPASS", str(self.root / "_internal"), create=True), \
+                patch.object(u, "urlopen", return_value=io.BytesIO(data)):
+            helper = u.stage(dict(version="1.2.6", files={name: meta}))
+        self.assertEqual(helper.read_bytes(), exe)
+        self.assertFalse((helper.parent / name).exists())
 
     def test_archive_traversal(self):
         path = self.root / "test.zip"
@@ -166,7 +233,7 @@ class UpdatesTest(unittest.TestCase):
             values.append(args)
         with patch.object(u, "urlopen", return_value=io.BytesIO(data)), \
                 patch.object(u.time, "monotonic", side_effect=[i / 8 for i in range(9)]):
-            u.download(info, "sample", self.root / "sample", record)
+            u.download(info, "sample", io.BytesIO(), record)
         self.assertEqual([v[0] for v in values], [0, 50, 99, 100])
         self.assertEqual(values[1], (50, len(data) // 2, len(data), 512 * 1024))
         self.assertEqual(u.format_size(2.5 * 1024**2), "2.5 MB")
@@ -174,7 +241,7 @@ class UpdatesTest(unittest.TestCase):
         meta["sha256"] = "bad"
         with patch.object(u, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(data)):
             with self.assertRaises(ValueError):
-                u.download(info, "sample", self.root / "sample", record)
+                u.download(info, "sample", io.BytesIO(), record)
         self.assertNotIn(100, [v[0] for v in values])
         self.assertEqual(values.count((0, 0, len(data), 0.0)), len(u.PACKAGE_PROXIES) + 2)
 

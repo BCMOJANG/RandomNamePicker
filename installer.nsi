@@ -22,7 +22,7 @@ ShowInstDetails nevershow
 ShowUninstDetails nevershow
 Var Choice
 Var DesktopChoice
-Var RemoveRoster
+Var RosterBackup
 Var Logo
 Var Heading
 Var Note
@@ -141,53 +141,128 @@ Function un.CheckRoster
 FunctionEnd
 
 Function un.Options
-  !insertmacro Panel "卸载随机点名" "卸载会清除设置和点名进度。请先退出程序。"
-  StrCpy $Choice ""
-  StrCpy $RemoveRoster 0
+  !insertmacro Panel "卸载随机点名" "请先退出随机点名，再继续卸载。"
+  ${NSD_CreateLabel} 8u 63u 282u 42u "将删除整个安装目录，包括设置、点名进度、更新缓存及其他文件。$\r$\n$INSTDIR"
+  Pop $0
   IfFileExists "$INSTDIR\names.txt" 0 missing
-  Call un.CheckRoster
-  ${If} $0 == 0
-    ${NSD_CreateLabel} 8u 67u 280u 32u "当前使用的是初始示例名单，将随程序一起删除。"
-    Pop $0
-  ${Else}
-    ${NSD_CreateCheckbox} 8u 65u 280u 18u "保留我的点名名单"
-    Pop $Choice
-    ${NSD_Check} $Choice
-    ${NSD_CreateLabel} 8u 88u 282u 44u "取消勾选将永久删除名单。$\r$\n$INSTDIR\names.txt"
-    Pop $Note
-    SetCtlColors $Note 536581 FFFFFF
-  ${EndIf}
+  ${NSD_CreateLabel} 8u 107u 282u 28u "点击卸载后，可选择将名单另存到桌面。"
   Goto showPage
   missing:
-  ${NSD_CreateLabel} 8u 67u 280u 32u "没有找到本地名单。"
-  Pop $0
+  ${NSD_CreateLabel} 8u 107u 282u 28u "没有找到本地名单。"
   showPage:
+  Pop $Note
+  SetCtlColors $Note 536581 FFFFFF
   nsDialogs::Show
 FunctionEnd
 
 Function un.OptionsLeave
-  ${If} $Choice != ""
-    ${NSD_GetState} $Choice $0
-    ${If} $0 == ${BST_UNCHECKED}
-      StrCpy $RemoveRoster 1
-    ${EndIf}
+  ; Never recursively delete a relocated uninstaller's containing directory.
+  GetFullPathName $0 "$LOCALAPPDATA\Programs\RandomNamePicker"
+  StrCmp $INSTDIR $0 0 unsafe
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i.r0'
+  IntOp $0 $0 & 0x400
+  StrCmp $0 0 0 unsafe
+
+  StrCpy $RosterBackup ""
+  IfFileExists "$INSTDIR\names.txt" 0 done
+  StrCpy $RosterBackup "$DESKTOP\点名名单.txt"
+  StrCpy $1 1
+  unique:
+    IfFileExists "$RosterBackup" 0 ask
+    IntOp $1 $1 + 1
+    StrCpy $RosterBackup "$DESKTOP\点名名单 ($1).txt"
+    Goto unique
+  ask:
+  Call un.CheckRoster
+  ${If} $0 == 0
+    MessageBox MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON2 "是否保留当前的示例名单？$\r$\n$\r$\n是：另存到 $RosterBackup$\r$\n否：随安装目录删除$\r$\n取消：停止卸载" /SD IDNO IDYES save IDNO discard
+  ${Else}
+    MessageBox MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON1 "是否保留点名名单？$\r$\n$\r$\n是：另存到 $RosterBackup$\r$\n否：永久删除名单$\r$\n取消：停止卸载" /SD IDYES IDYES save IDNO discard
   ${EndIf}
+  Abort
+  discard:
+    StrCpy $RosterBackup ""
+    Goto done
+  save:
+    ; Fail rather than overwrite if another file appeared after the prompt.
+    System::Call 'kernel32::CopyFileW(w "$INSTDIR\names.txt", w "$RosterBackup", i 1) i.r0'
+    StrCmp $0 0 0 done
+    MessageBox MB_OK|MB_ICONSTOP "无法将名单保存到桌面，已停止卸载。请检查桌面权限和可用空间。" /SD IDOK
+    Abort
+  unsafe:
+    MessageBox MB_OK|MB_ICONSTOP "无法确认安装目录，已停止卸载。" /SD IDOK
+    Abort
+  done:
+FunctionEnd
+
+; Remove directory links themselves without following them into other folders.
+Function un.RemoveTree
+  Exch $0
+  Push $1
+  Push $2
+  Push $3
+  FindFirst $1 $2 "$0\*"
+  loop:
+    StrCmp $2 "" close
+    StrCmp $2 "." next
+    StrCmp $2 ".." next
+    System::Call 'kernel32::GetFileAttributesW(w "$0\$2") i.r3'
+    StrCmp $3 -1 next
+    IntOp $3 $3 & 0x410
+    ${If} $3 == 16
+      Push "$0\$2"
+      Call un.RemoveTree
+    ${ElseIf} $3 == 1040
+      RMDir "$0\$2"
+    ${Else}
+      StrCmp "$0\$2" "$INSTDIR\Uninstall.exe" next
+      Delete "$0\$2"
+    ${EndIf}
+  next:
+    FindNext $1 $2
+    Goto loop
+  close:
+  FindClose $1
+  StrCmp $0 $INSTDIR +2
+  RMDir "$0"
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 
 Section "Uninstall"
-  ; 删除前复查，避免误删确认页打开后才修改的示例名单。
-  Call un.CheckRoster
-  StrCmp $0 0 0 +2
-  StrCpy $RemoveRoster 1
+  ${If} ${Silent}
+    Call un.OptionsLeave
+  ${EndIf}
+  SetOutPath "$TEMP"
   Delete "$INSTDIR\随机点名.exe"
   IfFileExists "$INSTDIR\随机点名.exe" 0 +3
   MessageBox MB_OK "请先退出随机点名再卸载。" /SD IDOK
   Abort
-  StrCmp $RemoveRoster 1 0 +2
-  Delete "$INSTDIR\names.txt"
-  Delete "$INSTDIR\progress.json"
-  Delete "$INSTDIR\config.json"
-  Delete "$INSTDIR\picker.ico"
+  Push "$INSTDIR"
+  Call un.RemoveTree
+  FindFirst $0 $1 "$INSTDIR\*"
+  check:
+    StrCmp $1 "" finish
+    StrCmp $1 "." next
+    StrCmp $1 ".." next
+    StrCmp $1 "Uninstall.exe" next
+    FindClose $0
+    Goto blocked
+  next:
+    FindNext $0 $1
+    Goto check
+  finish:
+  FindClose $0
+  Delete "$INSTDIR\Uninstall.exe"
+  ClearErrors
+  RMDir "$INSTDIR"
+  IfErrors blocked removed
+  blocked:
+  MessageBox MB_OK|MB_ICONSTOP "部分文件仍在使用，安装目录未完全删除。请关闭占用文件的程序后重试。" /SD IDOK
+  Abort
+  removed:
   ReadRegStr $0 HKCU "${RUN}" "RandomNameCaller"
   StrCmp $0 '"$INSTDIR\随机点名.exe" --autostart' 0 +2
   DeleteRegValue HKCU "${RUN}" "RandomNameCaller"
@@ -196,8 +271,4 @@ Section "Uninstall"
   Delete "$DESKTOP\随机点名.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
   Delete "$SMPROGRAMS\随机点名.lnk"
-  RMDir /r "$INSTDIR\_internal"
-  Delete "$INSTDIR\Uninstall.exe"
-  Delete "$INSTDIR\.picker-check"
-  RMDir "$INSTDIR"
 SectionEnd
