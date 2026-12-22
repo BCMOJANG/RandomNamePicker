@@ -12,14 +12,14 @@
 
 ---
 
-## 下载 v1.2.6
+## 下载 v1.2.8
 
-[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.2.6) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/SHA256SUMS.txt)
+[项目主页与在线体验](https://bcmojang.github.io/RandomNamePicker/) · [GitHub Releases 备用下载](https://github.com/BCMOJANG/RandomNamePicker/releases/tag/v1.2.8) · [SHA-256 校验值](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.8/SHA256SUMS.txt)
 
 | Windows 系统类型 | 安装版，双击安装 | 文件夹版，完整解压后运行 |
 |---|---|---|
-| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x64-folder.zip) |
-| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.6/RandomNamePicker-x86-folder.zip) |
+| 64 位 x64 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.8/RandomNamePicker-x64-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.8/RandomNamePicker-x64-folder.zip) |
+| 32 位 x86 | [下载 EXE](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.8/RandomNamePicker-x86-setup.exe) | [下载 ZIP](https://bcmojang.github.io/RandomNamePicker/downloads/v1.2.8/RandomNamePicker-x86-folder.zip) |
 
 官网默认下载安装程序。双击安装后可以删除安装包，从开始菜单打开「随机点名」。如需桌面图标，请在安装时勾选「创建桌面快捷方式」，此项默认不勾选。首次安装默认勾选开机自启动，之后可在设置里关闭。安装目录为 `%LOCALAPPDATA%\Programs\RandomNamePicker`。旧版用户请先退出旧程序，再将原有的 names.txt、config.json 和 progress.json 复制到安装目录。新版首次创建 10 人示例名单。新版卸载时自动清理原始示例名单（含旧版 4 人名单），自定义名单可选择保留，默认保留。配置和本轮进度随程序清理。
 
