@@ -44,7 +44,13 @@ def check_package(source, arch):
             for legacy in (True, False):
                 staged = folder / (".picker-legacy" if legacy else ".picker-checktest")
                 shutil.copytree(source, staged)
-                args = [str(staged / exe.name), "--install-update", exe.name]
+                helper_exe = staged / exe.name
+                if not legacy:
+                    exe = exe.rename(folder / "随机点名.exe")
+                    (folder / "Uninstall.exe").write_bytes(b"old")
+                    (folder / "picker.ico").write_bytes(b"old")
+                names = (folder / "names.txt").read_bytes()
+                args = [str(helper_exe), "--install-update", exe.name]
                 if not legacy:
                     args.append("--handshake")
                 with subprocess.Popen(args, cwd=staged, env=env) as helper:
@@ -61,8 +67,14 @@ def check_package(source, arch):
                 time.sleep(3)
                 if staged.exists():
                     raise RuntimeError("Completed update left a staging directory")
-                if not exe.is_file() or not (folder / "names.txt").is_file():
+                if not exe.is_file() or (folder / "names.txt").read_bytes() != names:
                     raise RuntimeError("Update cleanup removed installed files")
+                for name in ("Uninstall.exe", "picker.ico"):
+                    if legacy:
+                        if (folder / name).exists():
+                            raise RuntimeError("Portable update created installer files")
+                    elif (folder / name).read_bytes() != (source / "_internal" / name).read_bytes():
+                        raise RuntimeError(f"Installed update did not replace {name}")
         print(f"{arch} {'folder' if source.is_dir() else 'single'} startup OK")
 
 

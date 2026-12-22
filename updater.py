@@ -265,13 +265,20 @@ def install(name, handshake=False):
     backup = ROOT / "backup"
     released = not handshake  # v1.2.0/1 callers already quit.
     runtime = ROOT / "_internal"
-    files = [(EXE, target), (runtime, target.parent / "_internal")]
+    files = [(ROOT / "new-exe", target), (ROOT / "new-runtime", target.parent / "_internal")]
+    installed = name == "随机点名.exe" and (target.parent / "Uninstall.exe").is_file()
     saved = []
     try:
         backup.mkdir()
-        # Prepare both replacements before moving any installed file.
+        # Prepare every replacement before moving any installed file. Old clients
+        # only accept the main EXE and _internal/ in the signed ZIP.
         shutil.copytree(runtime, ROOT / "new-runtime")
         shutil.copy2(EXE, ROOT / "new-exe")
+        if installed:
+            for filename in ("Uninstall.exe", "picker.ico"):
+                prepared = ROOT / ("new-" + filename)
+                shutil.copy2(runtime / filename, prepared)
+                files.append((prepared, target.parent / filename))
         if handshake:
             (ROOT / ".ready").touch()
             deadline = time.monotonic() + 120
@@ -281,10 +288,12 @@ def install(name, handshake=False):
                 time.sleep(.1)
             released = True
         for src, dest in files:
-            old = backup / dest.name
-            move(dest, old)
+            old = None
+            if dest.exists():
+                old = backup / dest.name
+                move(dest, old)
             saved.append((old, dest))
-            move(ROOT / ("new-runtime" if src == runtime else "new-exe"), dest)
+            move(src, dest)
         child = launch(target, "--update-test")
         try:
             if child.wait(timeout=60):
@@ -300,7 +309,8 @@ def install(name, handshake=False):
         for old, dest in reversed(saved):
             if dest.exists():
                 move(dest, ROOT / ("failed-" + dest.name))
-            move(old, dest)
+            if old is not None:
+                move(old, dest)
         launch(target, "--rollback")
         return 1
     (ROOT / ".complete").touch()

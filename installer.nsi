@@ -4,7 +4,12 @@ RequestExecutionLevel user
 !include "x64.nsh"
 
 Name "随机点名"
+!ifdef EXPORT_UNINSTALLER
+OutFile "build/export-uninstaller.exe"
+SilentInstall silent
+!else
 OutFile "release/RandomNamePicker-${ARCH}-setup.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\RandomNamePicker"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\RandomNamePicker"
@@ -20,12 +25,15 @@ InstallDir "$LOCALAPPDATA\Programs\RandomNamePicker"
 BrandingText " "
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
+!ifndef EXPORT_UNINSTALLER
 Var Choice
 Var DesktopChoice
+!endif
 Var RosterBackup
 Var Logo
 Var Heading
 Var Note
+!ifndef EXPORT_UNINSTALLER
 Page custom SetupPage SetupLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\随机点名.exe"
@@ -33,6 +41,7 @@ Page custom SetupPage SetupLeave
 !define MUI_FINISHPAGE_TITLE "随机点名已安装"
 !define MUI_FINISHPAGE_TEXT "点击悬浮球即可点名。右键打开设置，编辑你的名单。"
 !insertmacro MUI_PAGE_FINISH
+!endif
 UninstPage custom un.Options un.OptionsLeave
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
@@ -60,6 +69,14 @@ UninstPage custom un.Options un.OptionsLeave
   SetCtlColors $0 FFFFFF 2563EB
 !macroend
 
+!ifdef EXPORT_UNINSTALLER
+; Build the identical uninstall UI without touching the build machine's install.
+Section
+  WriteUninstaller "$EXEDIR\Uninstall.exe"
+  IfErrors 0 +2
+  SetErrorLevel 1
+SectionEnd
+!else
 Section "随机点名" main
   SectionIn RO
   SetOutPath "$INSTDIR"
@@ -129,6 +146,7 @@ Function SetupLeave
   ${NSD_GetState} $DesktopChoice $0
   SectionSetFlags ${desktopShortcut} $0
 FunctionEnd
+!endif
 
 Function un.CheckRoster
   StrCpy $0 1

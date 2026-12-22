@@ -245,6 +245,38 @@ updater.stage({})
         self.assertNotIn(100, [v[0] for v in values])
         self.assertEqual(values.count((0, 0, len(data), 0.0)), len(u.PACKAGE_PROXIES) + 2)
 
+    def test_installed_update_rolls_back_every_component(self):
+        for failure in ("self_test", "timeout", "window_exit", "no_ack", "missing_old_icon"):
+            with self.subTest(failure=failure):
+                root = self.root / failure
+                temp = root / ".picker-test"
+                (temp / "_internal").mkdir(parents=True)
+                (root / "_internal").mkdir()
+                name = "随机点名.exe"
+                helper = temp / "随机点名_onedir.exe"
+                helper.write_bytes(b"new")
+                for item in ("Uninstall.exe", "picker.ico", "test.dll"):
+                    (temp / "_internal" / item).write_bytes(b"new")
+                for item in (name, "Uninstall.exe", "_internal/test.dll", "picker.ico",
+                             "names.txt", "config.json", "progress.json"):
+                    if item != "picker.ico" or failure != "missing_old_icon":
+                        (root / item).write_bytes(b"old")
+                expected = {p: p.read_bytes() for p in root.rglob("*")
+                            if temp not in p.parents and p.is_file()}
+                test, window = Mock(), Mock()
+                test.wait.return_value = int(failure == "self_test")
+                if failure == "timeout":
+                    test.wait.side_effect = [subprocess.TimeoutExpired("test", 60), 0]
+                window.poll.return_value = None if failure == "no_ack" else 1
+                launch = Mock(side_effect=[test, window, Mock()])
+                with patch.multiple(u, ROOT=temp, EXE=helper, launch=launch), \
+                        patch.object(u.time, "monotonic", side_effect=[0, 61] if failure == "no_ack" else [0, 1]):
+                    self.assertEqual(u.install(name), 1)
+                launch.assert_called_with(root / name, "--rollback")
+                self.assertEqual({p: p.read_bytes() for p in root.rglob("*")
+                                  if temp not in p.parents and p.is_file()}, expected)
+                self.assertFalse((temp / ".complete").exists())
+
     def test_real_restart_failure_restores_old_files(self):
         temp = self.root / ".picker-test"
         temp.mkdir()

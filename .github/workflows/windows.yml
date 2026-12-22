@@ -50,6 +50,19 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:NP_BUILD_ONEDIR = '1'
           python -m PyInstaller name_picker.spec --noconfirm --clean
+      - name: Include the uninstaller in the signed update package
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $compiler /V2 /INPUTCHARSET UTF8 /DARCH=${{ matrix.arch }} /DEXPORT_UNINSTALLER installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -c "import subprocess; subprocess.run(['build/export-uninstaller.exe', '/S'], check=True, timeout=60)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item build/Uninstall.exe dist/随机点名_onedir/_internal/Uninstall.exe
       - name: Check PE architecture and start both packages with Windows Qt
         run: python tests/check_windows_packages.py ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
