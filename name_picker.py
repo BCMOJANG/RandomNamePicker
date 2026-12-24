@@ -176,13 +176,26 @@ def load_progress(path):
 
 def save_progress(path, drawn):
     """写入成功后原子替换，避免写到一半破坏上次记录。"""
-    data = json.dumps(drawn).encode("utf-8")
-    output = QSaveFile(path)
+    return save_bytes(path, json.dumps(drawn).encode("utf-8"))
+
+
+def save_bytes(path, data, expected=None):
+    output = QSaveFile(os.fspath(path))
     if not output.open(QIODevice.WriteOnly):
         return False
     if output.write(data) != len(data):
         output.cancelWriting()
         return False
+    if expected is not None:
+        # 编辑器可能已再次保存，不能用上一份名单覆盖新内容。
+        try:
+            with open(path, "rb") as source:
+                if source.read() != expected:
+                    output.cancelWriting()
+                    return False
+        except OSError:
+            output.cancelWriting()
+            return False
     return output.commit()
 
 
@@ -334,6 +347,11 @@ def create_names_file(file_path, names):
 
 
 def read_names_from_file(file_path, create_default=True):
+    roster = read_roster(file_path, create_default)
+    return roster[0] if roster is not None else None
+
+
+def read_roster(file_path, create_default):
     """读取名单文件。
 
     - 文件不存在且 create_default=True 时创建默认名单
@@ -349,16 +367,27 @@ def read_names_from_file(file_path, create_default=True):
             logger.warning("创建名单失败: %s", e)
             return None
 
-    for encoding in ("utf-8-sig", "gbk"):
+    try:
+        with open(file_path, "rb") as f:
+            raw = f.read()
+    except OSError as e:
+        logger.warning("读取文件出错: %s", e)
+        return None
+
+    utf8 = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
+    for encoding in (utf8, "gbk"):
         try:
-            with open(file_path, "r", encoding=encoding) as f:
-                names = f.read().splitlines()
-            return [name.strip() for name in names if name.strip()]
+            text = raw.decode(encoding)
         except UnicodeDecodeError:
             continue
-        except Exception as e:
-            logger.warning("读取文件出错: %s", e)
-            return None
+        # 保留原编码、空行、每行的换行符以及短语内部的所有空格。
+        names, lines = [], []
+        for body, line in zip(text.splitlines(), text.splitlines(keepends=True)):
+            name = body.strip()
+            if name:
+                names.append(name)
+            lines.append(name + line[len(body):])
+        return names, raw, "".join(lines).encode(encoding)
     logger.warning("读取名单失败：文件既不是 UTF-8 也不是 GBK 编码")
     return None
 
@@ -930,6 +959,7 @@ class FloatingWindow(QWidget):
         self.names_path = os.path.join(app_dir(), "names.txt")
         self.pool_dirty = True
         self.names_stamp = None
+        self.retry_trim = False
 
         self.drag_pos = QPoint()
         self.mouse_press_pos = QPoint()
@@ -1050,13 +1080,13 @@ class FloatingWindow(QWidget):
             self.read_warning = "找不到名单文件，暂用上次名单。点击「编辑名单」可恢复。"
             self.update_warning()
             return False
-        if stamp is not None and stamp == self.names_stamp:
+        if stamp is not None and stamp == self.names_stamp and not self.retry_trim:
             if self.read_warning:
                 self.read_warning = ""
                 self.update_warning()
             return False        # 绝大多数轮询走这条：只花一次 os.stat
-        new_names = read_names_from_file(self.names_path, create_default=self.names_stamp is None)
-        if new_names is None:
+        roster = read_roster(self.names_path, create_default=self.names_stamp is None)
+        if roster is None:
             self.read_warning = "名单读取失败，请检查文件权限和编码。"
             if self.names:
                 self.read_warning += "暂用上次名单。"
@@ -1065,8 +1095,12 @@ class FloatingWindow(QWidget):
         after = file_stamp(self.names_path)
         if after is None or (stamp is not None and stamp != after):
             return False        # 读取期间文件又变了，下一次再试
-        self.names_stamp = after
+        new_names, raw, cleaned = roster
         self.read_warning = ""
+        self.names_stamp = after
+        self.retry_trim = raw != cleaned and not save_bytes(self.names_path, cleaned, expected=raw)
+        if self.retry_trim:
+            self.read_warning = "名单已读取，暂时无法保存去掉首尾空格的名单，将自动重试。"
         counts = Counter(new_names)
         self.list_warning = roster_warning(counts)
         self.update_warning()

@@ -296,6 +296,35 @@ class PickerTests(unittest.TestCase):
         self.assertTrue(self.path.is_file())
         self.assertTrue(w.names)
 
+    def test_saved_phrases_keep_spacing_and_file_format(self):
+        w = self.window()
+        for encoding in ("utf-8", "utf-8-sig", "gbk"):
+            with self.subTest(encoding=encoding):
+                self.path.write_bytes("  apple \r\n  \n\tlook  up　\r\n　中文  短语 ".encode(encoding))
+                w.on_names_timer()
+                self.assertEqual(w.names, ["apple", "look  up", "中文  短语"])
+                self.assertEqual(self.path.read_bytes(), "apple\r\n\nlook  up\r\n中文  短语".encode(encoding))
+                with patch.object(picker, "save_bytes") as save:
+                    w.on_names_timer()
+                    save.assert_not_called()
+
+    def test_trim_retries_without_resetting_progress(self):
+        w = self.window()
+        w.get_next_name()
+        self.write([" 甲 ", "乙", "丙"])
+        with patch.object(picker, "save_bytes", return_value=False):
+            w.on_names_timer()
+        self.assertTrue(w.read_warning)
+        w.on_names_timer()
+        self.assertFalse(w.read_warning)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "甲\n乙\n丙")
+        self.assertEqual(w.current_index, 1)
+
+    def test_trim_does_not_overwrite_later_save(self):
+        self.path.write_bytes(b"new entry")
+        self.assertFalse(picker.save_bytes(self.path, b"old", expected=b" old "))
+        self.assertEqual(self.path.read_bytes(), b"new entry")
+
     def test_unstable_read_does_not_replace_current_list(self):
         w = self.window()
         old_stamp = w.names_stamp

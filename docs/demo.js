@@ -95,7 +95,7 @@ check.addEventListener('click', async () => {
   const row = document.querySelector(`.package[data-arch="${arch}"]`);
   row.classList.add('recommended');
   statusLine.textContent = `检测到 ${bits} 位 Windows，已请求下载 ${arch} 版安装程序。若下载未开始，请点击下方高亮按钮。`;
-  row.querySelector('a[download][href$="-setup.exe"]').click();
+  row.querySelector('a[download][href$=".exe"]').click();
 });
 
 const zoom = document.querySelector('#zoom');

@@ -102,7 +102,8 @@ jobs:
             python -m zipfile -e "release/RandomNamePicker-$arch-folder.zip" "payload-$arch"
             makensis -DARCH="$arch" installer.nsi
           done
-      - run: python release.py sign
+      - name: Version installers and sign the release manifest
+        run: python release.py sign
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           RELEASE_DATE: ${{ needs.metadata.outputs.date }}
@@ -120,7 +121,7 @@ jobs:
           python release.py publish site/docs
           git -C site config user.name github-actions
           git -C site config user.email github-actions[bot]@users.noreply.github.com
-          git -C site add docs
+          git -C site add docs README.md
           git -C site commit -m "Publish $tag"
           git -C site push origin HEAD:main
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .source.branch)" = gh-pages ]; then

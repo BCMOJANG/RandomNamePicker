@@ -91,14 +91,14 @@ footer { color:#465768; font-size:14px; padding:25px 0 }
   footer { font-size:12px }
 }
 #system-result:not(:empty) { margin-bottom:12px; color:var(--blue); font-weight:600 }
-.package.recommended a[href$="-setup.exe"] { background:var(--blue); color:white }
-.package.recommended a[href$="-setup.exe"]:hover { background:#183fa9 }
+.package.recommended a[href$=".exe"] { background:var(--blue); color:white }
+.package.recommended a[href$=".exe"]:hover { background:#183fa9 }
 .package.recommended h3::after { content:"推荐"; font-size:14px; color:var(--blue); margin-left:10px }
 code { overflow-wrap:anywhere }
 :focus-visible { outline:3px solid #4773ce; outline-offset:4px }
 
-.package a[href$="-setup.exe"] { color:white; background:var(--blue) }
-.package a[href$="-setup.exe"]:hover { background:#183fa9 }
+.package a[href$=".exe"] { color:white; background:var(--blue) }
+.package a[href$=".exe"]:hover { background:#183fa9 }
 @media (max-width:420px) {
   .lead p br { display:none }
   .actions { flex-wrap:wrap; gap:12px }
