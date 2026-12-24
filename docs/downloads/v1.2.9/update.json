@@ -1,0 +1,22 @@
+{
+  "version": "1.2.9",
+  "release_date": "2026-12-24",
+  "files": {
+    "RandomNamePicker-x64-folder.zip": {
+      "size": 41966677,
+      "sha256": "80639682e044c2d8078dec830f266c2e0d0e95ba10829731a53db7caf62b7533"
+    },
+    "RandomNamePicker-x64-setup-v1.2.9.exe": {
+      "size": 42185126,
+      "sha256": "1d99b88a3acebb2e1734ddae18506fb5ca98229ed353c50666143a3ed9b87829"
+    },
+    "RandomNamePicker-x86-folder.zip": {
+      "size": 34268817,
+      "sha256": "b2a42e9864114eccc88299c9b06409da1e59fb214b0196d58798f16b29e16e91"
+    },
+    "RandomNamePicker-x86-setup-v1.2.9.exe": {
+      "size": 34534352,
+      "sha256": "b723e0f35933f97607ce7da54798602709db69659133d567370b29d29a454ac3"
+    }
+  }
+}
